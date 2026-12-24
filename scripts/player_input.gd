@@ -12,7 +12,7 @@ extends Node
 ##   Restart     : R, Enter, Start button
 ##
 ## Touch screen (phones, tablets; a mouse drag works as a finger too)
-##   Change lane : swipe left or right anywhere on the screen
+##   Change lane : swipe left or right anywhere on the screen (one swipe = one lane)
 ##   Brake       : hold your finger on the BRAKE button (bottom left)
 ##   Restart     : tap, once the race is over (race.gd decides)
 
@@ -61,11 +61,12 @@ func _input(event: InputEvent) -> void:
 		var finger: int = event.index
 		if car == null or not _anchors.has(finger):
 			return
-		# Slide far enough sideways = one lane. Keep sliding = another lane.
+		# One swipe = one lane. Lift your finger and swipe again for another.
+		if _swiped[finger]:
+			return
 		var slide: float = event.position.x - _anchors[finger].x
 		if absf(slide) >= Settings.SWIPE_DISTANCE:
 			car.steer(1 if slide > 0.0 else -1)
-			_anchors[finger] = event.position
 			_swiped[finger] = true
 
 

@@ -96,7 +96,7 @@ const CAMERA_FOV_EXTRA := 12.0   # extra degrees at top speed (feels faster)
 const CAMERA_LATERAL_FOLLOW := 0.5 # 0 = camera stays mid-road, 1 = camera follows car sideways
 
 # --- Touch screen --------------------------------------------------------------
-const SWIPE_DISTANCE := 50.0     # how far a finger must slide sideways to change lane (pixels)
+const SWIPE_DISTANCE := 70.0     # how far a finger must slide sideways to change lane (pixels). One swipe = one lane
 const TOUCH_CONTROLS_ALWAYS := false # true: always draw the BRAKE button, even without a touch screen
 
 # --- Input -------------------------------------------------------------------
