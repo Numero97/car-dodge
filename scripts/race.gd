@@ -49,6 +49,8 @@ var _turbo_box: Control                  # HUD: flame icon + seconds left
 var _turbo_label: Label
 var _toast_left := 0.0
 var _audio: GameAudio
+var _board: Leaderboard
+var _ignore_taps_until := 0   # milliseconds; stops the tap that closes a menu from restarting the race
 var _turbo_factor := 1.0                 # 2 after a mystery box doubles turbos; back to 1 at a repair stop
 var _bumped := {}                        # traffic cars that already bumped us through the shield
 
@@ -59,6 +61,7 @@ var _bumped := {}                        # traffic cars that already bumped us t
 @onready var _info: Label = $HUD/Info
 @onready var _message: Label = $HUD/Message
 @onready var _toast: Label = $HUD/Toast
+var _top_right: Label   # lap and race time, top right corner
 
 
 func _ready() -> void:
@@ -69,9 +72,12 @@ func _ready() -> void:
 	_input.car = _car
 	_input.restart_requested.connect(_restart)
 	_input.tapped.connect(_on_tap)
+	_make_top_right_label()
 	var touch_hud := TouchHud.new()
 	touch_hud.input = _input
 	$HUD.add_child(touch_hud)
+	_board = Leaderboard.new()
+	add_child(_board)
 	_audio = GameAudio.new()
 	_audio.car = _car
 	add_child(_audio)
@@ -82,13 +88,14 @@ func _ready() -> void:
 	_restart()
 	# Title screen: the game stays paused until the player presses something.
 	var start := StartScreen.new()
+	start.board = _board
 	add_child(start)
 	start.started.connect(_audio.start_engine)
 
 
 ## A tap restarts the race, but only once it is over (so a stray tap can't wipe a run).
 func _on_tap() -> void:
-	if _finished:
+	if _finished and Time.get_ticks_msec() >= _ignore_taps_until:
 		_restart()
 
 
@@ -158,6 +165,42 @@ func _finish() -> void:
 	for i in _lap_times.size():
 		laps_text += "Lap %d  %.1f s\n" % [i + 1, _lap_times[i]]
 	_message.text = "FINISHED!\nTotal %.1f s   Hits %d\n\n%s\nPress R, Enter or Start (or tap) to go again" % [_time, _hits, laps_text]
+	if _board.is_configured():
+		_offer_score()
+
+
+## A moment after the finish: ask for initials, send the score, show the leaderboard.
+func _offer_score() -> void:
+	await get_tree().create_timer(1.2).timeout
+	if not _finished:
+		return   # the player already restarted
+	get_tree().paused = true
+	var entry := InitialsEntry.new()
+	entry.total_time = _time
+	add_child(entry)
+	entry.skipped.connect(_close_menus)
+	entry.submitted.connect(_on_initials)
+
+
+func _on_initials(initials: String) -> void:
+	var best_lap: float = _lap_times.min() if not _lap_times.is_empty() else _time
+	var sent_time := _time
+	_board.score_sent.connect(func(_ok: bool) -> void: _show_board(initials, sent_time), CONNECT_ONE_SHOT)
+	_board.submit(Settings.TRACK_ID, initials, _time, best_lap)
+
+
+func _show_board(initials: String, finished_time: float) -> void:
+	var view := LeaderboardView.new()
+	view.board = _board
+	view.highlight_initials = initials
+	view.highlight_time = finished_time
+	view.closed.connect(_close_menus)
+	add_child(view)
+
+
+func _close_menus() -> void:
+	_ignore_taps_until = Time.get_ticks_msec() + 500
+	get_tree().paused = false
 
 
 func _update_traffic() -> void:
@@ -297,9 +340,10 @@ func _update_info() -> void:
 	_shield_label.text = "%.1f" % _car.shield_time_left
 	_turbo_box.visible = _car.turbo_time_left > 0.0
 	_turbo_label.text = "%.1f" % _car.turbo_time_left
-	_info.text = "Lap %d/%d   Speed %3d   Hits %d   Time %.1f   To go %d\n\n\n\n\nA/D, arrows or stick: change lane    S or LT: brake    R or Start: restart" % [
-		mini(_lap, Settings.LAPS), Settings.LAPS, _car.speed, _hits, _time,
-		maxf(_race_length - _car.distance, 0.0)]
+	_info.text = "Speed %3d   Hits %d   To go %d\n\n\n\n\nA/D, arrows or stick: change lane    S or LT: brake    R or Start: restart" % [
+		_car.speed, _hits, maxf(_race_length - _car.distance, 0.0)]
+	_top_right.text = "LAP %d / %d\n%s" % [
+		mini(_lap, Settings.LAPS), Settings.LAPS, Leaderboard.format_time(_time)]
 
 
 ## Fixed traffic layout: the same seed always gives the same road.
@@ -442,3 +486,18 @@ func _make_status_icon(texture: Texture2D) -> Array:
 	box.add_child(label)
 	box.visible = false
 	return [box, label]
+
+
+## Big lap counter and race clock in the top right corner.
+func _make_top_right_label() -> void:
+	_top_right = Label.new()
+	_top_right.anchor_left = 1.0
+	_top_right.anchor_right = 1.0
+	_top_right.offset_left = -360.0
+	_top_right.offset_right = -20.0
+	_top_right.offset_top = 12.0
+	_top_right.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_top_right.add_theme_font_size_override("font_size", 44)
+	_top_right.add_theme_color_override("font_outline_color", Color.BLACK)
+	_top_right.add_theme_constant_override("outline_size", 10)
+	$HUD.add_child(_top_right)

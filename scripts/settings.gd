@@ -95,6 +95,15 @@ const CAMERA_FOV := 70.0         # field of view in degrees when stopped
 const CAMERA_FOV_EXTRA := 12.0   # extra degrees at top speed (feels faster)
 const CAMERA_LATERAL_FOLLOW := 0.5 # 0 = camera stays mid-road, 1 = camera follows car sideways
 
+# --- Leaderboard (online, stored in Supabase) -----------------------------------
+# The key below is the public "publishable" key. It is meant to be in the game.
+# Never put the secret / service_role key here.
+const LEADERBOARD_URL := "https://noloufovtmuaxdwzhtoc.supabase.co"
+const LEADERBOARD_KEY := "sb_publishable_OEWF56xRzI96FKMlTbcXmg_k5RIhKM3"
+const TRACK_ID := "loop-1"       # each track has its own id and its own leaderboard
+const TRACK_NAME := "Loop 1"     # the name shown to players
+const LEADERBOARD_ROWS := 10     # how many scores the board shows
+
 # --- Touch screen --------------------------------------------------------------
 const SWIPE_DISTANCE := 70.0     # how far a finger must slide sideways to change lane (pixels). One swipe = one lane
 const TOUCH_CONTROLS_ALWAYS := false # true: always draw the BRAKE button, even without a touch screen
