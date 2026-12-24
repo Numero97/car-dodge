@@ -1,0 +1,157 @@
+class_name Car
+extends Node3D
+## A car is just three numbers: distance along the road, lane, and speed.
+## The car never reads the keyboard or a controller. Something else (the
+## player's input, later an AI or a network message) calls the command
+## functions below: steer(), set_accelerate(), set_brake().
+
+var track: Track           # the road this car drives on (set by race.gd)
+var distance := 0.0        # how far along the road (units)
+var lane := 1              # the lane we are heading for: 0 = left ... LANES-1 = right
+var speed := 0.0           # units per second
+var top_speed := Settings.TOP_SPEED   # this car's own speed limit (traffic is slower)
+var extra_length := 0.0    # extra length for hit-checking (trucks)
+var locked := false        # true = ignores commands and brakes to a stop (used at the finish)
+
+# Not part of the three numbers, just for drawing and for hit-checking:
+var lateral := 0.0         # actual sideways position; slides toward the lane's position
+var safe_time_left := 0.0  # seconds of "can't be hit" remaining
+var turbo_time_left := 0.0 # seconds of turbo remaining
+var shield_time_left := 0.0 # seconds of shield remaining
+var spin_time_left := 0.0   # seconds of spinning out remaining
+var _bubble: MeshInstance3D   # the blue bubble, made the first time a shield is picked up
+
+var _accelerate := true
+var _brake := false
+
+@onready var _model: Node3D = $Model
+
+
+func _ready() -> void:
+	reset()
+
+
+## Put the car anywhere on the road (used for traffic).
+func place(at_distance: float, at_lane: int, at_speed: float) -> void:
+	distance = at_distance
+	lane = at_lane
+	lateral = Settings.lane_to_lateral(lane)
+	speed = at_speed
+	safe_time_left = 0.0
+	_update_placement()
+
+
+## Swap the 3D model (traffic uses different vehicles).
+func set_model(scene: PackedScene) -> void:
+	for child in _model.get_children():
+		child.queue_free()
+	_model.add_child(scene.instantiate())
+
+
+## Put the car back at the start line, stopped, in the middle lane.
+func reset() -> void:
+	distance = 0.0
+	lane = Settings.LANES / 2
+	speed = 0.0
+	lateral = Settings.lane_to_lateral(lane)
+	safe_time_left = 0.0
+	turbo_time_left = 0.0
+	shield_time_left = 0.0
+	spin_time_left = 0.0
+	locked = false
+	_accelerate = true
+	_brake = false
+	_update_placement()
+
+
+# --- Commands: the only way to tell the car what to do -----------------------
+
+## direction: -1 = one lane left, +1 = one lane right.
+func steer(direction: int) -> void:
+	if locked:
+		return
+	lane = clampi(lane + direction, 0, Settings.LANES - 1)
+
+
+func set_accelerate(on: bool) -> void:
+	_accelerate = on
+
+
+func set_brake(on: bool) -> void:
+	_brake = on
+
+
+## Called by race.gd when this car touches an obstacle.
+func hit() -> void:
+	speed = Settings.HIT_SPEED
+	safe_time_left = Settings.SAFE_TIME
+	turbo_time_left = 0.0
+
+
+## Called by race.gd when a fireball is picked up.
+func start_turbo(seconds: float) -> void:
+	turbo_time_left = seconds
+
+
+## Called by race.gd when a mystery box says so: the car spins around for a moment.
+func spin_out() -> void:
+	spin_time_left = Settings.SPIN_OUT_TIME
+
+
+## Called by race.gd when a shield is picked up.
+func start_shield(seconds: float) -> void:
+	shield_time_left = seconds
+	if _bubble == null:
+		_bubble = MeshInstance3D.new()
+		var s := SphereMesh.new()
+		s.radius = 2.4
+		s.height = 4.8
+		_bubble.mesh = s
+		_bubble.material_override = Pickup.bubble_material()
+		_bubble.position = Vector3(0, 0.8, 0)
+		add_child(_bubble)
+
+
+# --- Movement ----------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	_update_speed(delta)
+	distance += speed * delta
+
+	# Slide sideways toward the target lane at a fixed rate.
+	var target := Settings.lane_to_lateral(lane)
+	var slide_rate := Settings.LANE_WIDTH / Settings.LANE_CHANGE_TIME
+	lateral = move_toward(lateral, target, slide_rate * delta)
+
+	safe_time_left = maxf(safe_time_left - delta, 0.0)
+	turbo_time_left = maxf(turbo_time_left - delta, 0.0)
+	shield_time_left = maxf(shield_time_left - delta, 0.0)
+	spin_time_left = maxf(spin_time_left - delta, 0.0)
+	if _bubble != null:
+		# Blink in the last second as a warning.
+		_bubble.visible = shield_time_left > 1.0 or (shield_time_left > 0.0 and int(shield_time_left * 8.0) % 2 == 0)
+	_update_placement()
+
+	# Little visual touches: turn the nose toward where we're sliding, and
+	# blink while safe after a hit.
+	_model.rotation.y = -clampf((target - lateral) * 0.12, -0.3, 0.3)
+	if spin_time_left > 0.0:   # three full turns over the spin-out
+		_model.rotation.y += (1.0 - spin_time_left / Settings.SPIN_OUT_TIME) * TAU * 3.0
+	_model.visible = safe_time_left <= 0.0 or int(safe_time_left * 12.0) % 2 == 0
+
+
+func _update_speed(delta: float) -> void:
+	var limit := top_speed * (Settings.TURBO_MULTIPLIER if turbo_time_left > 0.0 else 1.0)
+	if locked or _brake:
+		speed -= Settings.BRAKE_DECEL * delta
+	elif _accelerate and speed < limit:
+		speed = minf(speed + (limit / Settings.REBUILD_TIME) * delta, limit)
+	else:
+		# Not accelerating, or already above our limit: ease down.
+		speed = maxf(speed - Settings.COAST_DECEL * delta, limit if _accelerate else 0.0)
+	speed = maxf(speed, 0.0)
+
+
+func _update_placement() -> void:
+	if track != null:
+		global_transform = track.place_transform(distance, lateral)

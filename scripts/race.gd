@@ -1,0 +1,444 @@
+extends Node3D
+## The referee for stage 1. It places the obstacles, checks for hits, keeps
+## the clock, shows the text on screen and handles finish and restart.
+
+const CAR_SCENE := preload("res://scenes/car.tscn")
+const HEART_TEXTURE := preload("res://assets/ui/heart.svg")
+const BUBBLE_TEXTURE := preload("res://assets/ui/bubble.svg")
+const FLAME_TEXTURE := preload("res://assets/ui/flame.svg")
+# Which 3D models each kind of traffic uses.
+const MODELS := {
+	TrafficDriver.Kind.NORMAL: [
+		preload("res://assets/car_kit/sedan.glb"),
+		preload("res://assets/car_kit/suv.glb"),
+		preload("res://assets/car_kit/suv-luxury.glb"),
+		preload("res://assets/car_kit/hatchback-sports.glb"),
+	],
+	TrafficDriver.Kind.TRUCK: [
+		preload("res://assets/car_kit/truck.glb"),
+		preload("res://assets/car_kit/garbage-truck.glb"),
+		preload("res://assets/car_kit/firetruck.glb"),
+	],
+	TrafficDriver.Kind.WEAVER: [
+		preload("res://assets/car_kit/taxi.glb"),
+		preload("res://assets/car_kit/police.glb"),
+	],
+	TrafficDriver.Kind.BRAKER: [
+		preload("res://assets/car_kit/van.glb"),
+		preload("res://assets/car_kit/delivery.glb"),
+	],
+}
+
+var _traffic: Array[Car] = []   # traffic is made of the same Car, just slower
+var _drivers: Array[TrafficDriver] = []
+var _time := 0.0
+var _hits := 0
+var _finished := false
+var _lap_length := 0.0        # length of one lap (set from the track)
+var _race_length := 0.0       # LAPS laps: the distance to the finish line
+var _lap := 1                 # the lap we are on (1-based)
+var _lap_started_at := 0.0    # race time when this lap began
+var _lap_times: Array[float] = []
+var _hearts := Settings.HEARTS
+var _repair_left := 0.0                  # seconds of repair stop remaining (0 = not repairing)
+var _pickups: Array[Pickup] = []
+var _heart_icons: Array[TextureRect] = []
+var _shield_box: Control                 # HUD: bubble icon + seconds left
+var _shield_label: Label
+var _turbo_box: Control                  # HUD: flame icon + seconds left
+var _turbo_label: Label
+var _toast_left := 0.0
+var _audio: GameAudio
+var _turbo_factor := 1.0                 # 2 after a mystery box doubles turbos; back to 1 at a repair stop
+var _bumped := {}                        # traffic cars that already bumped us through the shield
+
+@onready var _track: Track = $Track
+@onready var _car: Car = $Car
+@onready var _camera: ChaseCamera = $ChaseCamera
+@onready var _input: PlayerInput = $PlayerInput
+@onready var _info: Label = $HUD/Info
+@onready var _message: Label = $HUD/Message
+@onready var _toast: Label = $HUD/Toast
+
+
+func _ready() -> void:
+	_car.track = _track
+	_lap_length = _track.total_length
+	_race_length = Settings.LAPS * _lap_length
+	_camera.target = _car
+	_input.car = _car
+	_input.restart_requested.connect(_restart)
+	_input.tapped.connect(_on_tap)
+	var touch_hud := TouchHud.new()
+	touch_hud.input = _input
+	$HUD.add_child(touch_hud)
+	_audio = GameAudio.new()
+	_audio.car = _car
+	add_child(_audio)
+	_spawn_traffic()
+	_spawn_pickups()
+	_make_heart_icons()
+	_make_status_icons()
+	_restart()
+	# Title screen: the game stays paused until the player presses something.
+	var start := StartScreen.new()
+	add_child(start)
+	start.started.connect(_audio.start_engine)
+
+
+## A tap restarts the race, but only once it is over (so a stray tap can't wipe a run).
+func _on_tap() -> void:
+	if _finished:
+		_restart()
+
+
+func _restart() -> void:
+	_car.reset()
+	for t in _traffic:
+		t.place(t.get_meta("start_distance"), t.get_meta("start_lane"), Settings.TRAFFIC_SPEED)
+		t.visible = false
+	for d in _drivers:
+		d.reset()
+	for p in _pickups:
+		p.reset()
+	_time = 0.0
+	_lap = 1
+	_lap_started_at = 0.0
+	_lap_times.clear()
+	_hits = 0
+	_hearts = Settings.HEARTS
+	_repair_left = 0.0
+	_toast_left = 0.0
+	_turbo_factor = 1.0
+	_bumped.clear()
+	_toast.text = ""
+	_finished = false
+	_message.text = ""
+
+
+func _process(delta: float) -> void:
+	# The longer the road, the higher the top speed (so less time to decide).
+	_car.top_speed = lerpf(Settings.TOP_SPEED_START, Settings.TOP_SPEED, _progress(_car.distance))
+	if not _finished:
+		_time += delta
+		_update_laps()
+	_update_repair(delta)
+	_update_traffic()
+	_update_pickups()
+	_update_info()
+	_toast_left -= delta
+	if _toast_left <= 0.0:
+		_toast.text = ""
+
+
+## 0.0 at the start line, 1.0 at the finish line.
+func _progress(distance: float) -> float:
+	return clampf(distance / _race_length, 0.0, 1.0)
+
+
+## Count laps by how far we have driven. Crossing the line starts the next lap.
+func _update_laps() -> void:
+	var laps_done := int(_car.distance / _lap_length)
+	while _lap_times.size() < mini(laps_done, Settings.LAPS):
+		_lap_times.append(_time - _lap_started_at)
+		_lap_started_at = _time
+		if _lap_times.size() < Settings.LAPS:
+			_lap = _lap_times.size() + 1
+			_audio.play("lap")
+			_show_toast("LAP %d / %d   (last %.1f s)" % [_lap, Settings.LAPS, _lap_times.back()])
+	if laps_done >= Settings.LAPS:
+		_finish()
+
+
+func _finish() -> void:
+	_audio.play("finish")
+	_finished = true
+	_car.locked = true
+	var laps_text := ""
+	for i in _lap_times.size():
+		laps_text += "Lap %d  %.1f s\n" % [i + 1, _lap_times[i]]
+	_message.text = "FINISHED!\nTotal %.1f s   Hits %d\n\n%s\nPress R, Enter or Start (or tap) to go again" % [_time, _hits, laps_text]
+
+
+func _update_traffic() -> void:
+	for t in _traffic:
+		var ahead := t.distance - _car.distance   # how far in front of the player
+		# Traffic pops up when close enough, and vanishes once well behind
+		# or past the end of the road.
+		t.visible = ahead < Settings.POPUP_DISTANCE and ahead > -15.0
+		if _finished:
+			continue
+		var reach := Settings.HIT_HALF_LENGTH + t.extra_length
+		if ahead < -reach:
+			_bumped.erase(t)   # we are past it, so it can bump us again next lap
+		if _car.safe_time_left > 0.0:
+			continue
+		if absf(ahead) < reach and absf(_car.lateral - t.lateral) < Settings.HIT_HALF_WIDTH:
+			if _car.shield_time_left > 0.0:
+				_shield_bump(t)
+			else:
+				_on_hit(t)
+
+
+## Hitting a car with the shield up: no heart lost, but you lose some speed.
+## Each car only bumps you once while you drive through it.
+func _shield_bump(t: Car) -> void:
+	if _bumped.has(t):
+		return
+	_bumped[t] = true
+	_audio.play("bump")
+	_car.speed *= 1.0 - Settings.SHIELD_BUMP_SLOWDOWN
+	_show_toast("BUMP!  -%d%% SPEED" % roundi(Settings.SHIELD_BUMP_SLOWDOWN * 100.0))
+
+
+func _on_hit(t: Car) -> void:
+	_audio.play("impact")
+	_car.hit()
+	# Stop dead right behind the car we hit; it drives on without us.
+	_car.distance = t.distance - Settings.HIT_GAP_BEHIND - t.extra_length
+	_hits += 1
+	_hearts -= 1
+	if _hearts <= 0:
+		_start_repair()
+
+
+## No hearts left: the car stops and sits for repairs.
+func _start_repair() -> void:
+	_repair_left = Settings.REPAIR_TIME
+	if _turbo_factor > 1.0:
+		_turbo_factor = 1.0   # repairs wipe out the double-length turbo
+		_show_toast("DOUBLE TURBO LOST")
+	_car.locked = true   # the car brakes to a stop and ignores steering
+	_car.safe_time_left = Settings.REPAIR_TIME + Settings.SAFE_TIME
+
+
+## Pick one of four surprises at random.
+func _open_mystery_box() -> void:
+	var outcomes := [0, 1, 2, 3]
+	if _turbo_factor > 1.0:
+		outcomes.erase(1)   # turbos are already doubled, so don't waste the box on that
+	match outcomes.pick_random():
+		0:
+			_audio.play("good")
+			_hearts = mini(_hearts + Settings.MYSTERY_HEARTS, Settings.HEARTS)
+			_show_toast("MYSTERY: +%d HEARTS" % Settings.MYSTERY_HEARTS)
+		1:
+			_audio.play("good")
+			_turbo_factor = Settings.MYSTERY_TURBO_FACTOR
+			_show_toast("MYSTERY: TURBOS LAST %dx LONGER!" % roundi(_turbo_factor))
+		2:
+			_audio.play("good")
+			_car.start_shield(Settings.MYSTERY_SHIELD_TIME)
+			_show_toast("MYSTERY: %d SECOND SHIELD!" % roundi(Settings.MYSTERY_SHIELD_TIME))
+		3:
+			_audio.play("bad")
+			_car.hit()
+			_car.spin_out()
+			_hearts = 0
+			_start_repair()
+			_show_toast("MYSTERY: SPIN OUT! ALL HEARTS LOST")
+
+
+func _update_repair(delta: float) -> void:
+	if _repair_left <= 0.0 or _finished:
+		return
+	_repair_left -= delta
+	_message.text = "REPAIRING...  %.1f" % maxf(_repair_left, 0.0)
+	if _repair_left <= 0.0:
+		_hearts = Settings.HEARTS
+		_car.locked = false
+		_car.safe_time_left = Settings.SAFE_TIME
+		_message.text = ""
+		_audio.play("repaired")
+
+
+func _update_pickups() -> void:
+	for p in _pickups:
+		if p.collected:
+			continue
+		var ahead := p.distance - _car.distance
+		p.visible = ahead < Settings.POPUP_DISTANCE * 1.5 and ahead > -10.0
+		if _repair_left > 0.0 or _finished:
+			continue
+		if absf(ahead) >= 2.0 or absf(_car.lateral - p.lateral) >= 1.8:
+			continue
+		match p.kind:
+			Pickup.Kind.HEART:
+				# Only pick one up if you are missing a heart; otherwise it stays on the road.
+				if _hearts < Settings.HEARTS:
+					p.collect()
+					_hearts += 1
+					_audio.play("heart")
+					_show_toast("+1 HEART")
+			Pickup.Kind.TURBO:
+				p.collect()
+				_audio.play("turbo")
+				_car.start_turbo(Settings.TURBO_LENGTH * _turbo_factor)
+				_show_toast("TURBO!")
+			Pickup.Kind.SHIELD:
+				p.collect()
+				_audio.play("shield")
+				_car.start_shield(Settings.SHIELD_TIME)
+				_show_toast("SHIELD!")
+			Pickup.Kind.MYSTERY:
+				p.collect()
+				_open_mystery_box()
+
+
+func _show_toast(text: String) -> void:
+	_toast.text = text
+	_toast_left = 1.5
+
+
+func _update_info() -> void:
+	for i in _heart_icons.size():
+		_heart_icons[i].modulate = Color.RED if i < _hearts else Color(0.2, 0.2, 0.2, 0.7)
+	_shield_box.visible = _car.shield_time_left > 0.0
+	_shield_label.text = "%.1f" % _car.shield_time_left
+	_turbo_box.visible = _car.turbo_time_left > 0.0
+	_turbo_label.text = "%.1f" % _car.turbo_time_left
+	_info.text = "Lap %d/%d   Speed %3d   Hits %d   Time %.1f   To go %d\n\n\n\n\nA/D, arrows or stick: change lane    S or LT: brake    R or Start: restart" % [
+		mini(_lap, Settings.LAPS), Settings.LAPS, _car.speed, _hits, _time,
+		maxf(_race_length - _car.distance, 0.0)]
+
+
+## Fixed traffic layout: the same seed always gives the same road.
+## Each row has one car, or sometimes two. Never all three lanes.
+## Rows get closer together, two-car rows more common, and trickier vehicles
+## more common as the road goes on.
+func _spawn_traffic() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = Settings.OBSTACLE_SEED
+	# A row that starts at distance d meets the player roughly at d * factor.
+	var average_speed := (Settings.TOP_SPEED_START + Settings.TOP_SPEED) / 2.0
+	var factor := average_speed / (average_speed - Settings.TRAFFIC_SPEED)
+	var last_row := (_race_length - 100.0) / factor   # later rows are never reached
+	var d := Settings.FIRST_OBSTACLE_AT
+	var previous_open := -1   # the open lane of the last two-car row, or -1
+	while d < last_row:
+		var progress := clampf(d * factor / _race_length, 0.0, 1.0)
+		var blocked: Array[int] = []
+		if rng.randf() < lerpf(Settings.DOUBLE_ROW_START, Settings.DOUBLE_ROW_END, progress):
+			# Block all lanes but one. If the last row was also a two-car row,
+			# keep the gap within one lane of it so it is always reachable in time.
+			var open_choices: Array[int] = []
+			for i in Settings.LANES:
+				if previous_open < 0 or absi(i - previous_open) <= 1:
+					open_choices.append(i)
+			var open_lane: int = open_choices[rng.randi() % open_choices.size()]
+			for i in Settings.LANES:
+				if i != open_lane:
+					blocked.append(i)
+			previous_open = open_lane
+		else:
+			blocked.append(rng.randi() % Settings.LANES)
+			previous_open = -1
+		var gap_min := lerpf(Settings.GAP_MIN_START, Settings.GAP_MIN_END, progress)
+		var stagger := minf(lerpf(Settings.STAGGER_START, Settings.STAGGER_END, progress), gap_min / 2.0)
+		for lane in blocked:
+			_add_traffic_car(d + rng.randf_range(0.0, stagger), lane, _pick_kind(rng, progress, blocked.size() == 1))
+		d += rng.randf_range(
+			gap_min,
+			lerpf(Settings.GAP_MAX_START, Settings.GAP_MAX_END, progress))
+
+
+## Weavers and brakers only go in single-car rows, so a row never has more
+## than one lane blocked while something is swerving.
+func _pick_kind(rng: RandomNumberGenerator, progress: float, single: bool) -> TrafficDriver.Kind:
+	var roll := rng.randf()
+	if single:
+		if roll < Settings.WEAVER_CHANCE_END * progress:
+			return TrafficDriver.Kind.WEAVER
+		roll -= Settings.WEAVER_CHANCE_END * progress
+		if roll < Settings.BRAKER_CHANCE_END * progress:
+			return TrafficDriver.Kind.BRAKER
+	if rng.randf() < Settings.TRUCK_CHANCE:
+		return TrafficDriver.Kind.TRUCK
+	return TrafficDriver.Kind.NORMAL
+
+
+func _add_traffic_car(start_distance: float, lane: int, kind: TrafficDriver.Kind) -> void:
+	var t: Car = CAR_SCENE.instantiate()
+	add_child(t)
+	t.track = _track
+	t.top_speed = Settings.TRAFFIC_SPEED
+	var models: Array = MODELS[kind]
+	t.set_model(models[randi() % models.size()])
+	if kind == TrafficDriver.Kind.TRUCK:
+		t.extra_length = Settings.TRUCK_EXTRA_LENGTH
+	t.set_meta("start_distance", start_distance)
+	t.set_meta("start_lane", lane)
+	var driver := TrafficDriver.new()
+	driver.car = t
+	driver.player = _car
+	driver.kind = kind
+	t.add_child(driver)
+	_traffic.append(t)
+	_drivers.append(driver)
+
+
+## Pickups sit at fixed places, one lane each. Mostly fireballs, some hearts,
+## and the odd shield (set the odds in settings.gd).
+func _spawn_pickups() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = Settings.OBSTACLE_SEED + 1
+	var d := Settings.PICKUP_FIRST_AT
+	while d < _race_length - 100.0:
+		var roll := rng.randf()
+		var kind := Pickup.Kind.TURBO
+		if roll < Settings.SHIELD_CHANCE:
+			kind = Pickup.Kind.SHIELD
+		elif roll < Settings.SHIELD_CHANCE + Settings.MYSTERY_CHANCE:
+			kind = Pickup.Kind.MYSTERY
+		elif roll < Settings.SHIELD_CHANCE + Settings.MYSTERY_CHANCE + Settings.HEART_CHANCE:
+			kind = Pickup.Kind.HEART
+		var p := Pickup.new()
+		add_child(p)
+		p.setup(_track, d, rng.randi() % Settings.LANES, kind)
+		_pickups.append(p)
+		d += Settings.PICKUP_SPACING
+
+
+## A row of heart pictures under the info text.
+func _make_heart_icons() -> void:
+	var row := HBoxContainer.new()
+	row.position = Vector2(16, 44)
+	$HUD.add_child(row)
+	for i in Settings.HEARTS:
+		var icon := TextureRect.new()
+		icon.texture = HEART_TEXTURE
+		icon.custom_minimum_size = Vector2(36, 36)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		row.add_child(icon)
+		_heart_icons.append(icon)
+
+
+## Two small icons (shield bubble, turbo flame) that show while active, with seconds left.
+func _make_status_icons() -> void:
+	var row := HBoxContainer.new()
+	row.position = Vector2(16, 84)
+	row.add_theme_constant_override("separation", 24)
+	$HUD.add_child(row)
+	var shield := _make_status_icon(BUBBLE_TEXTURE)
+	_shield_box = shield[0]
+	_shield_label = shield[1]
+	row.add_child(_shield_box)
+	var turbo := _make_status_icon(FLAME_TEXTURE)
+	_turbo_box = turbo[0]
+	_turbo_label = turbo[1]
+	row.add_child(_turbo_box)
+
+
+func _make_status_icon(texture: Texture2D) -> Array:
+	var box := HBoxContainer.new()
+	var icon := TextureRect.new()
+	icon.texture = texture
+	icon.custom_minimum_size = Vector2(36, 36)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	box.add_child(icon)
+	var label := Label.new()
+	box.add_child(label)
+	box.visible = false
+	return [box, label]

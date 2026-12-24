@@ -1,0 +1,9 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+
+# Spare copies of the original downloads
+/_unused/
+
+# Local Claude settings
+.claude/settings.local.json
