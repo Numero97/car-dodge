@@ -45,7 +45,9 @@ func place(at_distance: float, at_lane: int, at_speed: float) -> void:
 func set_model(scene: PackedScene) -> void:
 	for child in _model.get_children():
 		child.queue_free()
-	_model.add_child(scene.instantiate())
+	var body: Node3D = scene.instantiate()
+	body.rotation.y = PI   # the kit's models face the other way, so turn them to face down the road
+	_model.add_child(body)
 
 
 ## Put the car back at the start line, stopped, in the middle lane.

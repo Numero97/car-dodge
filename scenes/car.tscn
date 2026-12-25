@@ -9,3 +9,4 @@ script = ExtResource("1_car")
 [node name="Model" type="Node3D" parent="."]
 
 [node name="Body" parent="Model" instance=ExtResource("2_model")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
