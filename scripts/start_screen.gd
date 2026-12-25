@@ -6,6 +6,7 @@ extends CanvasLayer
 ## Menu: up/down + Enter/A on keyboard and controller, or tap/click.
 
 signal started
+signal online_started(session: OnlineSession)   # an online room is ready to race
 
 var board: Leaderboard   # set before adding; used by the LEADERBOARD button
 
@@ -40,6 +41,7 @@ func _ready() -> void:
 
 	_start_button = _add_button(box, "START RACE", _on_start)
 	if board != null and board.is_configured():
+		_add_button(box, "ONLINE RACE", _on_online)
 		_add_button(box, "LEADERBOARD", _on_leaderboard)
 	_start_button.grab_focus()
 
@@ -47,6 +49,22 @@ func _ready() -> void:
 func _on_start() -> void:
 	get_tree().paused = false
 	started.emit()
+	queue_free()
+
+
+func _on_online() -> void:
+	var lobby := OnlineLobby.new()
+	lobby.race_start.connect(_on_online_start)
+	lobby.closed.connect(func() -> void:
+		_menu.visible = true
+		_start_button.grab_focus())
+	add_child(lobby)
+	_menu.visible = false
+
+
+func _on_online_start(session: OnlineSession) -> void:
+	get_tree().paused = false
+	online_started.emit(session)   # race.gd takes the session over
 	queue_free()
 
 

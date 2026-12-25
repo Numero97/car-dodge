@@ -11,9 +11,13 @@ signal skipped
 
 const SAVE_PATH := "user://player.cfg"
 
-var total_time := 0.0   # shown on screen
+var total_time := 0.0   # shown on screen (after a race)
+var slots := 3                       # how many letters (3 for initials, 4 for a room code)
+var headline := ""                   # big title; empty = "FINISHED! <time>"
+var prompt := "Enter your initials"
+var remember := true                 # keep these letters for next time (initials only)
 
-var _letters: Array[int] = [0, 0, 0]   # 0 = A ... 25 = Z
+var _letters: Array[int] = []   # 0 = A ... 25 = Z
 var _slot := 0
 var _slot_labels: Array[Label] = []
 
@@ -21,7 +25,10 @@ var _slot_labels: Array[Label] = []
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 20
-	_load_saved()
+	_letters.resize(slots)
+	_letters.fill(0)
+	if remember:
+		_load_saved()
 
 	var shade := ColorRect.new()
 	shade.color = Color(0.02, 0.03, 0.12, 0.92)
@@ -34,14 +41,14 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation", 16)
 	center.add_child(box)
 
-	_label(box, "FINISHED!  %s" % Leaderboard.format_time(total_time), 52)
-	_label(box, "Enter your initials", 30)
+	_label(box, headline if headline != "" else "FINISHED!  %s" % Leaderboard.format_time(total_time), 52)
+	_label(box, prompt, 30)
 
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 40)
 	box.add_child(row)
-	for i in 3:
+	for i in slots:
 		var column := VBoxContainer.new()
 		row.add_child(column)
 		column.add_child(_button("▲", func(): _change(i, 1), 36, Vector2(90, 60)))
@@ -67,9 +74,9 @@ func _input(event: InputEvent) -> void:
 	elif event.is_action_pressed("ui_left"):
 		_slot = maxi(_slot - 1, 0)
 	elif event.is_action_pressed("ui_right"):
-		_slot = mini(_slot + 1, 2)
+		_slot = mini(_slot + 1, slots - 1)
 	elif event.is_action_pressed("ui_accept"):
-		if _slot < 2:
+		if _slot < slots - 1:
 			_slot += 1
 		else:
 			_submit()
@@ -81,7 +88,7 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode >= KEY_A and event.keycode <= KEY_Z:
 			_letters[_slot] = event.keycode - KEY_A
-			_slot = mini(_slot + 1, 2)
+			_slot = mini(_slot + 1, slots - 1)
 		elif event.keycode == KEY_BACKSPACE:
 			_slot = maxi(_slot - 1, 0)
 		else:
@@ -99,7 +106,7 @@ func _change(slot: int, step: int) -> void:
 
 
 func _refresh() -> void:
-	for i in 3:
+	for i in slots:
 		_slot_labels[i].text = char(65 + _letters[i])
 		_slot_labels[i].add_theme_color_override("font_color",
 				Color(1.0, 0.85, 0.2) if i == _slot else Color.WHITE)
@@ -107,11 +114,12 @@ func _refresh() -> void:
 
 func _submit() -> void:
 	var initials := ""
-	for i in 3:
+	for i in slots:
 		initials += char(65 + _letters[i])
-	var config := ConfigFile.new()
-	config.set_value("player", "initials", initials)
-	config.save(SAVE_PATH)
+	if remember:
+		var config := ConfigFile.new()
+		config.set_value("player", "initials", initials)
+		config.save(SAVE_PATH)
 	submitted.emit(initials)
 	queue_free()
 

@@ -52,6 +52,10 @@ var _audio: GameAudio
 var _board: Leaderboard
 var _ignore_taps_until := 0   # milliseconds; stops the tap that closes a menu from restarting the race
 var _turbo_factor := 1.0                 # 2 after a mystery box doubles turbos; back to 1 at a repair stop
+var _online: OnlineSession               # set when playing an online room
+var _remote: RemoteField
+var _countdown := 0.0                    # seconds of 3-2-1 left before an online race starts
+var _state_timer := 0.0
 var _bumped := {}                        # traffic cars that already bumped us through the shield
 
 @onready var _track: Track = $Track
@@ -70,7 +74,7 @@ func _ready() -> void:
 	_race_length = Settings.LAPS * _lap_length
 	_camera.target = _car
 	_input.car = _car
-	_input.restart_requested.connect(_restart)
+	_input.restart_requested.connect(_on_restart_request)
 	_input.tapped.connect(_on_tap)
 	_make_top_right_label()
 	var touch_hud := TouchHud.new()
@@ -91,12 +95,41 @@ func _ready() -> void:
 	start.board = _board
 	add_child(start)
 	start.started.connect(_audio.start_engine)
+	start.online_started.connect(_begin_online)
 
 
 ## A tap restarts the race, but only once it is over (so a stray tap can't wipe a run).
 func _on_tap() -> void:
 	if _finished and Time.get_ticks_msec() >= _ignore_taps_until:
+		_on_restart_request()
+
+
+## R / Enter / Start / tap. Online, a race can't be restarted: after the
+## finish this leaves the room and goes back to the title screen instead.
+func _on_restart_request() -> void:
+	if _online == null:
 		_restart()
+	elif _finished:
+		_online.leave()
+		get_tree().paused = false
+		get_tree().reload_current_scene()
+
+
+## An online room is full of players and the host pressed START.
+func _begin_online(session: OnlineSession) -> void:
+	_online = session
+	session.reparent(self)
+	session.failed.connect(func(why: String) -> void: _show_toast("Connection lost: " + why))
+	_audio.start_engine()
+	_remote = RemoteField.new()
+	_remote.session = session
+	_remote.track = _track
+	_remote.local_car = _car
+	add_child(_remote)
+	_restart()
+	_countdown = 3.0
+	_car.locked = true
+	_state_timer = 0.0
 
 
 func _restart() -> void:
@@ -126,9 +159,16 @@ func _restart() -> void:
 func _process(delta: float) -> void:
 	# The longer the road, the higher the top speed (so less time to decide).
 	_car.top_speed = lerpf(Settings.TOP_SPEED_START, Settings.TOP_SPEED, _progress(_car.distance))
-	if not _finished:
+	if _countdown > 0.0:
+		_run_countdown(delta)
+	elif not _finished:
 		_time += delta
 		_update_laps()
+	if _online != null:
+		_state_timer -= delta
+		if _state_timer <= 0.0:
+			_state_timer = OnlineSession.STATE_EVERY
+			_online.send_state(_car.distance, _car.lateral, _car.speed)
 	_update_repair(delta)
 	_update_traffic()
 	_update_pickups()
@@ -157,7 +197,25 @@ func _update_laps() -> void:
 		_finish()
 
 
+## 3, 2, 1, GO before an online race. The car waits on the line.
+func _run_countdown(delta: float) -> void:
+	var before := ceili(_countdown)
+	_countdown -= delta
+	_car.locked = true
+	if _countdown > 0.0:
+		_message.text = str(ceili(_countdown))
+		if ceili(_countdown) != before:
+			_audio.play("lap")
+	else:
+		_car.locked = false
+		_message.text = ""
+		_audio.play("turbo")
+		_show_toast("GO!")
+
+
 func _finish() -> void:
+	if _online != null:
+		_online.send_finish(_time)
 	_audio.play("finish")
 	_finished = true
 	_car.locked = true
@@ -165,6 +223,8 @@ func _finish() -> void:
 	for i in _lap_times.size():
 		laps_text += "Lap %d  %.1f s\n" % [i + 1, _lap_times[i]]
 	_message.text = "FINISHED!\nTotal %.1f s   Hits %d\n\n%s\nPress R, Enter or Start (or tap) to go again" % [_time, _hits, laps_text]
+	if _online != null:
+		_message.text = ""   # _update_online_results fills it in as others finish
 	if _board.is_configured():
 		_offer_score()
 
@@ -344,6 +404,21 @@ func _update_info() -> void:
 		_car.speed, _hits, maxf(_race_length - _car.distance, 0.0)]
 	_top_right.text = "LAP %d / %d\n%s" % [
 		mini(_lap, Settings.LAPS), Settings.LAPS, Leaderboard.format_time(_time)]
+	if _online != null:
+		var ranking := _online.standings()
+		_top_right.text += "\nPOS %d / %d" % [maxi(ranking.find(_online.my_id) + 1, 1), ranking.size()]
+		if _finished:
+			_message.text = _online_results(ranking)
+
+
+## Who has finished and in what order (shown after you cross the line).
+func _online_results(ranking: Array) -> String:
+	var text := "FINISHED!  %s\n\n" % Leaderboard.format_time(_time)
+	for i in ranking.size():
+		var p: Dictionary = _online.players[ranking[i]]
+		var when := Leaderboard.format_time(p["finish"]) if p["finish"] >= 0.0 else "racing..."
+		text += "%d.  %s   %s%s\n" % [i + 1, p["name"], when, "   <- you" if ranking[i] == _online.my_id else ""]
+	return text + "\nPress R, Enter or Start (or tap) to leave"
 
 
 ## Fixed traffic layout: the same seed always gives the same road.
