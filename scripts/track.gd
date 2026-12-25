@@ -30,6 +30,8 @@ func place_transform(distance: float, lateral: float) -> Transform3D:
 
 ## One point on the unit-sized loop shape. angle goes 0 .. TAU once around.
 func _loop_shape(angle: float) -> Vector3:
+	if Tracks.current().shape == TrackDef.Shape.FIGURE_EIGHT:
+		return Vector3(cos(angle), 0.0, sin(2.0 * angle) * 0.6)   # a figure 8 lying on its side
 	var w := 0.15 * Settings.LOOP_WOBBLE
 	var x := cos(angle) + w * cos(3.0 * angle)
 	var z := (sin(angle) + 0.8 * w * sin(2.0 * angle)) / Settings.LOOP_RATIO
@@ -45,7 +47,7 @@ func _build_loop() -> void:
 		var p := _loop_shape(TAU * i / measure_steps)
 		unit_length += p.distance_to(last)
 		last = p
-	var shape_scale := Settings.LAP_LENGTH / unit_length
+	var shape_scale := Tracks.current().lap_length / unit_length
 
 	# Place control points around the loop and let Godot smooth between them.
 	var count := 64
@@ -82,10 +84,10 @@ func _build_visuals() -> void:
 	var d := 0.0
 	while d < total_length:
 		var t := place_transform(d + slab / 2.0, 0.0)
-		t.origin.y -= 0.05
+		t.origin.y += _lift(d) - 0.05
 		slabs.append(t)
 		d += slab
-	_add_boxes(Vector3(road_width, 0.1, slab + 0.4), Color(0.25, 0.25, 0.28), slabs)
+	_add_boxes(Vector3(road_width, 0.1, slab + 0.4), Tracks.current().road_color, slabs)
 
 	# Dashed lines between lanes.
 	var dashes: Array[Transform3D] = []
@@ -94,7 +96,7 @@ func _build_visuals() -> void:
 		d = 0.0
 		while d < total_length:
 			var t := place_transform(d + Settings.DASH_LENGTH / 2.0, lateral)
-			t.origin.y += 0.01
+			t.origin.y += 0.01 + _lift(d)
 			dashes.append(t)
 			d += Settings.DASH_LENGTH + Settings.DASH_GAP
 	_add_boxes(Vector3(0.15, 0.02, Settings.DASH_LENGTH), Color(0.9, 0.9, 0.9), dashes)
@@ -117,6 +119,17 @@ func _build_visuals() -> void:
 
 	# Everything else (sand, sea, palm trees, signs...) is decoration, see scenery.gd.
 	Scenery.new().build(self)
+
+
+## On a figure 8 the road around the second crossing sits 3 cm higher, so where the
+## two roads cross they don't flicker against each other.
+func _lift(distance: float) -> float:
+	if Tracks.current().shape != TrackDef.Shape.FIGURE_EIGHT:
+		return 0.0
+	# Rise gently around the second crossing, so there is no visible step.
+	var up := clampf((distance - 0.55 * total_length) / (0.1 * total_length), 0.0, 1.0)
+	var down := clampf((distance - 0.85 * total_length) / (0.1 * total_length), 0.0, 1.0)
+	return 0.03 * up * (1.0 - down)
 
 
 func _material(color: Color) -> StandardMaterial3D:

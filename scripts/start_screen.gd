@@ -11,6 +11,7 @@ signal online_started(session: OnlineSession)   # an online room is ready to rac
 var board: Leaderboard   # set before adding; used by the LEADERBOARD button
 
 var _menu: Control
+var _lobby: OnlineLobby
 var _start_button: Button
 
 
@@ -32,19 +33,35 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation", 16)
 	center.add_child(box)
 
-	_add_label(box, "CAR DODGE", 72)
-	_add_label(box, Settings.TRACK_NAME, 34)
+	_add_label(box, "CAR DODGE", 64)
 	_add_label(box, "3 laps. Dodge the traffic. Grab pickups.", 28)
 	_add_label(box, "Change lane: A / D, arrows, stick or D-pad     Brake: S / LT", 22)
 	_add_label(box, "Hearts heal  |  Fireballs give turbo  |  Bubbles shield you  |  ? boxes are a gamble", 22)
 	_add_label(box, "Phone: swipe left / right to change lane, hold BRAKE to brake", 22)
-	_add_label(box, "", 12)
 
 	_start_button = _add_button(box, "START RACE", _on_start)
 	if board != null and board.is_configured():
 		_add_button(box, "ONLINE RACE", _on_online)
 		_add_button(box, "LEADERBOARD", _on_leaderboard)
+	if Tracks.all().size() > 1:
+		var track_button := _add_button(box, "TRACK: " + Tracks.current().title, _on_track)
+		track_button.add_theme_font_size_override("font_size", 28)
+		track_button.custom_minimum_size = Vector2(560, 56)
 	_start_button.grab_focus()
+	# A room on another track sent us here: join it again now.
+	if not Tracks.rejoin.is_empty():
+		var again: Dictionary = Tracks.rejoin
+		Tracks.rejoin = {}
+		_on_online()
+		_lobby.auto_join(again["code"], again["name"])
+
+
+## Pick the next track. The whole scene reloads so the new road appears behind the menu.
+func _on_track() -> void:
+	var all := Tracks.all()
+	Tracks.set_current(all[(all.find(Tracks.current()) + 1) % all.size()])
+	get_tree().paused = false
+	get_tree().reload_current_scene()
 
 
 func _on_start() -> void:
@@ -55,6 +72,7 @@ func _on_start() -> void:
 
 func _on_online() -> void:
 	var lobby := OnlineLobby.new()
+	_lobby = lobby
 	lobby.race_start.connect(_on_online_start)
 	lobby.closed.connect(func() -> void:
 		_menu.visible = true
@@ -80,7 +98,7 @@ func _add_button(parent: Control, text: String, on_press: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.add_theme_font_size_override("font_size", 36)
-	b.custom_minimum_size = Vector2(360, 68)
+	b.custom_minimum_size = Vector2(360, 60)
 	b.pressed.connect(on_press)
 	parent.add_child(b)
 	return b

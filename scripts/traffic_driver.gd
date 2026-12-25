@@ -16,7 +16,7 @@ var _triggered := false
 
 func reset() -> void:
 	_triggered = false
-	car.top_speed = Settings.TRAFFIC_SPEED
+	car.top_speed = Tracks.current().speed_for(kind)
 	car.set_brake(false)
 
 

@@ -77,12 +77,19 @@ func _ask_code() -> void:
 	entry.submitted.connect(func(code: String) -> void: _open(code, false))
 
 
+## Joining straight away (used after switching to the room's track).
+func auto_join(code: String, player_name: String) -> void:
+	_player_name = player_name
+	_open(code, false)
+
+
 func _open(code: String, host: bool) -> void:
 	_session = OnlineSession.new()
 	add_child(_session)
 	_session.roster_changed.connect(_show_room)
 	_session.start_received.connect(func() -> void: race_start.emit(_session))
 	_session.failed.connect(_on_failed)
+	_session.track_mismatch.connect(_switch_track)
 	_session.open(code, _player_name, host)
 	var box := _clear()
 	_label(box, "Connecting...", 44)
@@ -114,6 +121,26 @@ func _show_room() -> void:
 		_label(box, "Waiting for the host to start...", 28)
 		first = _button(box, "LEAVE", _leave)
 	first.grab_focus()
+
+
+## The room races on another track: switch to it, then join the room again.
+func _switch_track(id: String) -> void:
+	if _session == null:
+		return   # already switching
+	var def := Tracks.by_id(id)
+	var code := _session.code
+	_drop_session()
+	if def == null:
+		_show_menu("That room uses a track this version doesn't have.")
+		return
+	Tracks.set_current(def)
+	Tracks.rejoin = {"code": code, "name": _player_name}
+	var box := _clear()
+	_label(box, "Switching track to", 32)
+	_label(box, def.title, 48, Color(1.0, 0.85, 0.2))
+	await get_tree().create_timer(0.8).timeout
+	get_tree().paused = false
+	get_tree().reload_current_scene()
 
 
 func _on_failed(reason: String) -> void:

@@ -20,11 +20,25 @@ const BRIGHTS := [
 	Color(1.0, 0.35, 0.3), Color(1.0, 0.8, 0.15), Color(0.1, 0.75, 0.85),
 	Color(0.95, 0.4, 0.7), Color(0.4, 0.85, 0.4),
 ]
+const CAFE_SIGNS := [
+	"BEACH CAFE\nSUPER LOOP", "COLD DRINKS\nNEXT LAP", "FRESH GROUPER\nSANDWICH", "WATCH FOR\nWALKERS",
+	"MIND THE\nCRABS", "SEAGULLS HAVE\nRIGHT OF WAY", "LIVE MUSIC\nTONIGHT", "SUNSET AT\nTHE CAFE",
+	"KEY LIME PIE\nSOLD OUT", "FLIP FLOPS\nREQUIRED",
+]
 const SAND := Color(0.66, 0.57, 0.38)
 
 var track: Track
+var _def: TrackDef
+var _cafe := false
+var _sand := SAND
+var _crossing: Array[float] = []   # figure 8: the two distances where the road crosses itself
+var _lobes: Array[Dictionary] = []  # figure 8: {center, radii} of the two loops
 var _rng := RandomNumberGenerator.new()
 var _road_half := 0.0
+var _t_palm := 0.55        # chances (cumulative) of each roadside item: palm, umbrella, surfboard, person
+var _t_umbrella := 0.68
+var _t_board := 0.76
+var _t_people := 0.76
 var _samples: Array[Vector3] = []   # points along the road, to keep things off it
 var _center := Vector3.ZERO
 var _half := Vector2.ZERO           # half the size of the loop (x and z)
@@ -32,14 +46,24 @@ var _half := Vector2.ZERO           # half the size of the loop (x and z)
 
 func build(t: Track) -> void:
 	track = t
-	_rng.seed = Settings.OBSTACLE_SEED + 7
+	_def = Tracks.current()
+	_cafe = _def.look == TrackDef.Look.CAFE
+	_sand = Color(0.68, 0.58, 0.40) if _cafe else SAND
+	_rng.seed = _def.seed + 7
 	_road_half = ((Settings.LANES - 1) * Settings.LANE_WIDTH + Settings.LANE_WIDTH) / 2.0 + Settings.ROAD_MARGIN
 	_measure()
+	if _cafe:
+		_t_palm = 0.28
+		_t_umbrella = 0.6
+		_t_board = 0.68
+		_t_people = 0.8
 	_build_ground()
 	_build_roadside()
 	_build_buildings()
 	_build_signs()
 	_build_start_area()
+	if _cafe:
+		_build_cafe_complex()
 	track.add_child(self)
 
 
@@ -55,6 +79,20 @@ func _measure() -> void:
 		d += 10.0
 	_center = (low + high) / 2.0
 	_half = Vector2(high.x - low.x, high.z - low.z) / 2.0
+	if _def.shape == TrackDef.Shape.FIGURE_EIGHT:
+		# Find where the road crosses itself: the two far-apart samples that are closest.
+		var n := _samples.size()
+		var best := INF
+		var pair := [0, n / 2]
+		for i in n:
+			for j in range(i + n / 4, n - n / 4 + i):
+				if j >= n:
+					break
+				var gap := Vector2(_samples[i].x - _samples[j].x, _samples[i].z - _samples[j].z).length()
+				if gap < best:
+					best = gap
+					pair = [i, j]
+		_crossing = [pair[0] * 10.0, pair[1] * 10.0]
 
 
 ## Is this spot at least `gap` units away from every part of the road?
@@ -79,7 +117,10 @@ func _build_ground() -> void:
 	# Ocean far below, a strip of white surf, then the sand on top.
 	_slab(Vector3(40000.0, 0.1, 40000.0), Color(0.02, 0.38, 0.55), -0.45)
 	_slab(Vector3(size + 60.0, 0.1, size + 60.0), Color(0.8, 0.9, 0.88), -0.3)
-	_slab(Vector3(size, 0.1, size), SAND, -0.2)
+	_slab(Vector3(size, 0.1, size), _sand, -0.2)
+	if _def.shape == TrackDef.Shape.FIGURE_EIGHT:
+		_build_lobes()
+		return
 	# Lagoon in the middle of the loop: as big as fits without touching the road.
 	var tightest := INF
 	for p in _samples:
@@ -110,6 +151,117 @@ func _slab(size: Vector3, color: Color, y: float) -> void:
 	add_child(m)
 
 
+# --- Figure 8: the two loops and the cafe ---------------------------------------
+
+## Largest ellipse around `c` that still stays clear of the road.
+func _fit(c: Vector3) -> Vector2:
+	var base := Vector2(_half.x * 0.5, _half.y)
+	var tightest := INF
+	for p in _samples:
+		tightest = minf(tightest, Vector2((p.x - c.x) / base.x, (p.z - c.z) / base.y).length())
+	return base * minf(tightest * 0.72, 1.0)
+
+
+func _build_lobes() -> void:
+	var left := Vector3(_center.x - _half.x * 0.5, 0, _center.z)
+	var right := Vector3(_center.x + _half.x * 0.5, 0, _center.z)
+	_lobes = [{"center": left, "radii": _fit(left)}, {"center": right, "radii": _fit(right)}]
+	# The right-hand loop is a lagoon; the left-hand loop is the cafe's beach.
+	var pool := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = 1.0
+	disc.bottom_radius = 1.0
+	disc.height = 0.05
+	disc.radial_segments = 48
+	disc.rings = 1
+	disc.material = _material(Color(0.04, 0.5, 0.6))
+	pool.mesh = disc
+	var radii: Vector2 = _lobes[1]["radii"]
+	pool.scale = Vector3(radii.x, 1.0, radii.y)
+	pool.position = right + Vector3(0, -0.14, 0)
+	add_child(pool)
+
+
+## The beach cafe in the middle of the left-hand loop, with tiki huts,
+## tables and umbrellas, plus palms and sunbathers around the lagoon.
+func _build_cafe_complex() -> void:
+	if _lobes.is_empty():
+		return
+	var c: Vector3 = _lobes[0]["center"]
+	var radii: Vector2 = _lobes[0]["radii"]
+	var width := minf(radii.x * 1.1, 34.0)
+	var depth := minf(radii.y * 0.45, 14.0)
+	var root := Node3D.new()
+	root.position = c + Vector3(0, -0.15, 0)
+	add_child(root)
+	_part(root, Vector3(width, 5.0, depth), Color(0.98, 0.93, 0.8), Vector3(0, 2.5, 0))
+	_part(root, Vector3(width + 3.0, 0.5, depth + 3.0), Color(0.1, 0.55, 0.6), Vector3(0, 5.2, 0))
+	var stripes := int(width / 3.0)
+	for i in stripes:   # striped awning along the front
+		var x := -width / 2.0 + (i + 0.5) * width / stripes
+		_part(root, Vector3(width / stripes, 0.2, 4.0), Color(1.0, 0.4, 0.35) if i % 2 == 0 else Color.WHITE,
+				Vector3(x, 3.9, depth / 2.0 + 1.8)).rotation.x = 0.35
+	for z_sign in [1.0, -1.0]:   # the name on both sides
+		var label := Label3D.new()
+		label.text = "THE BEACH CAFE"
+		label.font_size = 150
+		label.pixel_size = 0.012
+		label.outline_size = 20
+		label.modulate = Color(1, 0.95, 0.85)
+		label.outline_modulate = Color(0.05, 0.3, 0.35)
+		label.position = Vector3(0, 6.4, z_sign * (depth / 2.0 + 1.6))
+		label.rotation.y = 0.0 if z_sign > 0.0 else PI
+		root.add_child(label)
+	for i in 6:   # tiki huts and tables around it
+		var a := TAU * i / 6.0 + 0.3
+		var p := Vector3(cos(a) * radii.x * 0.62, 0, sin(a) * radii.y * 0.7)
+		if absf(p.x) < width * 0.6 and absf(p.z) < depth * 1.4:
+			continue
+		_add_tiki(root, p)
+	var spots: Array[Transform3D] = []
+	var colors: Array[Color] = []
+	for i in 14:
+		var a := _rng.randf() * TAU
+		var r := _rng.randf_range(0.45, 0.85)
+		var p := c + Vector3(cos(a) * radii.x * r, -0.15, sin(a) * radii.y * r)
+		if absf(p.x - c.x) < width * 0.6 and absf(p.z - c.z) < depth * 1.5:
+			continue
+		spots.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU), p))
+		colors.append(BRIGHTS[_rng.randi() % BRIGHTS.size()])
+	_add_umbrellas(spots, colors)
+	var palms: Array[Transform3D] = []
+	for lobe in _lobes:
+		var lc: Vector3 = lobe["center"]
+		var lr: Vector2 = lobe["radii"]
+		for i in 10:
+			var a := TAU * i / 10.0 + _rng.randf() * 0.3
+			var p := lc + Vector3(cos(a) * lr.x * 0.92, -0.15, sin(a) * lr.y * 0.92)
+			var k := _rng.randf_range(0.9, 1.3)
+			palms.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU) * Basis.from_scale(Vector3(k, k, k)), p))
+	_add_palms(palms)
+
+
+func _add_tiki(parent: Node3D, pos: Vector3) -> void:
+	var hut := Node3D.new()
+	hut.position = pos
+	parent.add_child(hut)
+	for x in [-1.6, 1.6]:
+		for z in [-1.6, 1.6]:
+			_part(hut, Vector3(0.25, 2.6, 0.25), Color(0.45, 0.32, 0.2), Vector3(x, 1.3, z))
+	var roof := MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.0
+	cone.bottom_radius = 3.0
+	cone.height = 1.8
+	cone.radial_segments = 8
+	cone.rings = 1
+	cone.material = _material(Color(0.7, 0.55, 0.25))
+	roof.mesh = cone
+	roof.position = Vector3(0, 3.4, 0)
+	hut.add_child(roof)
+	_part(hut, Vector3(1.6, 0.1, 1.6), Color(0.9, 0.9, 0.85), Vector3(0, 0.9, 0))   # a table
+
+
 # --- Palms, umbrellas, surfboards ---------------------------------------------
 
 func _build_roadside() -> void:
@@ -118,6 +270,8 @@ func _build_roadside() -> void:
 	var umbrella_colors: Array[Color] = []
 	var boards: Array[Transform3D] = []
 	var board_colors: Array[Color] = []
+	var people: Array[Transform3D] = []
+	var people_colors: Array[Color] = []
 	var d := 0.0
 	while d < track.total_length:
 		for side in [-1.0, 1.0]:
@@ -128,22 +282,27 @@ func _build_roadside() -> void:
 			if not _clear(t.origin, _road_half + 3.0):
 				continue
 			var yaw := Basis(Vector3.UP, _rng.randf() * TAU)
-			if roll < 0.55:
+			if roll < _t_palm:
 				var k := _rng.randf_range(0.8, 1.35)
 				t.basis = yaw * Basis(Vector3.RIGHT, _rng.randf_range(-0.12, 0.12)) * Basis.from_scale(Vector3(k, k, k))
 				palms.append(t)
-			elif roll < 0.68:
+			elif roll < _t_umbrella:
 				t.basis = yaw
 				umbrellas.append(t)
 				umbrella_colors.append(BRIGHTS[_rng.randi() % BRIGHTS.size()])
-			elif roll < 0.76:
+			elif roll < _t_board:
 				t.basis = yaw * Basis(Vector3.RIGHT, _rng.randf_range(-0.15, 0.15))
 				t.origin.y += 1.1
 				boards.append(t)
 				board_colors.append(BRIGHTS[_rng.randi() % BRIGHTS.size()])
+			elif roll < _t_people:
+				t.basis = yaw
+				people.append(t)
+				people_colors.append(BRIGHTS[_rng.randi() % BRIGHTS.size()])
 		d += 8.0
 	_add_palms(palms)
 	_add_umbrellas(umbrellas, umbrella_colors)
+	_add_people(people, people_colors)
 	var board_mesh := BoxMesh.new()
 	board_mesh.size = Vector3(0.5, 2.2, 0.08)
 	board_mesh.material = _vertex_color_material()
@@ -211,6 +370,41 @@ func _add_umbrellas(spots: Array[Transform3D], colors: Array[Color]) -> void:
 	_multi(canopy, canopy_spots, colors)
 
 
+## Standing beach-goers just for decoration (they are not obstacles).
+func _add_people(spots: Array[Transform3D], shirts: Array[Color]) -> void:
+	if spots.is_empty():
+		return
+	var scaled: Array[Transform3D] = []
+	for t in spots:
+		var p := t
+		p.basis = t.basis * Basis.from_scale(Vector3.ONE * 1.3)
+		scaled.append(p)
+	var legs := BoxMesh.new()
+	legs.size = Vector3(0.45, 0.8, 0.25)
+	legs.material = _material(Color(0.25, 0.3, 0.5))
+	_multi(legs, _raised(scaled, 0.4))
+	var body := BoxMesh.new()
+	body.size = Vector3(0.62, 0.75, 0.36)
+	body.material = _vertex_color_material()
+	_multi(body, _raised(scaled, 1.17), shirts)
+	var head := SphereMesh.new()
+	head.radius = 0.24
+	head.height = 0.48
+	head.radial_segments = 8
+	head.rings = 4
+	head.material = _material(Color(0.9, 0.7, 0.55))
+	_multi(head, _raised(scaled, 1.75))
+
+
+func _raised(spots: Array[Transform3D], height: float) -> Array[Transform3D]:
+	var out: Array[Transform3D] = []
+	for t in spots:
+		var p := t
+		p.origin += t.basis.y * height
+		out.append(p)
+	return out
+
+
 # --- Hotels, cabanas, signs ----------------------------------------------------
 
 func _build_buildings() -> void:
@@ -267,13 +461,18 @@ func _window_texture() -> ImageTexture:
 
 
 func _build_signs() -> void:
+	var signs: Array = CAFE_SIGNS if _cafe else SIGNS
+	for crossing_d in _crossing:   # warn drivers before the crossing
+		var ct := track.place_transform(crossing_d - 75.0, _road_half + 7.0)
+		if _clear(ct.origin, _road_half + 5.0):
+			_add_sign(ct, 1.0, "CAUTION\nCROSSING", Color(0.95, 0.75, 0.1))
 	var d := 140.0
 	var i := 0
 	while d < track.total_length - 60.0:
 		var side := _outer_side(d)
 		var t := track.place_transform(d, side * (_road_half + 7.0))
 		if _clear(t.origin, _road_half + 5.0):
-			_add_sign(t, side, SIGNS[i % SIGNS.size()], BRIGHTS[i % BRIGHTS.size()])
+			_add_sign(t, side, signs[i % signs.size()], BRIGHTS[i % BRIGHTS.size()])
 			i += 1
 		d += 190.0
 
@@ -300,7 +499,7 @@ func _add_sign(t: Transform3D, side: float, text: String, color: Color) -> void:
 	root.add_child(label)
 
 
-func _part(parent: Node3D, size: Vector3, color: Color, pos: Vector3) -> void:
+func _part(parent: Node3D, size: Vector3, color: Color, pos: Vector3) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
 	var box := BoxMesh.new()
 	box.size = size
@@ -308,6 +507,7 @@ func _part(parent: Node3D, size: Vector3, color: Color, pos: Vector3) -> void:
 	m.mesh = box
 	m.position = pos
 	parent.add_child(m)
+	return m
 
 
 # --- Start line ----------------------------------------------------------------

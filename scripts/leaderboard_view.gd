@@ -31,7 +31,7 @@ func _ready() -> void:
 	center.add_child(box)
 
 	_label(box, "LEADERBOARD", 56)
-	_label(box, Settings.TRACK_NAME, 28)
+	_label(box, Tracks.current().title, 28)
 	_status = _label(box, "Loading...", 26)
 	_grid = GridContainer.new()
 	_grid.columns = 4
@@ -48,7 +48,7 @@ func _ready() -> void:
 
 	board.scores_loaded.connect(_on_loaded)
 	board.scores_failed.connect(_on_failed)
-	board.fetch(Settings.TRACK_ID)
+	board.fetch(Tracks.current().id)
 
 
 func _exit_tree() -> void:

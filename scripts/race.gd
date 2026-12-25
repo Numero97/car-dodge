@@ -165,7 +165,7 @@ func _begin_online(session: OnlineSession) -> void:
 func _restart() -> void:
 	_car.reset()
 	for t in _traffic:
-		t.place(t.get_meta("start_distance"), t.get_meta("start_lane"), Settings.TRAFFIC_SPEED)
+		t.place(t.get_meta("start_distance"), t.get_meta("start_lane"), Tracks.current().speed_for(t.get_meta("kind")))
 		t.visible = false
 	for d in _drivers:
 		d.reset()
@@ -276,7 +276,7 @@ func _on_initials(initials: String) -> void:
 	var best_lap: float = _lap_times.min() if not _lap_times.is_empty() else _time
 	var sent_time := _time
 	_board.score_sent.connect(func(_ok: bool) -> void: _show_board(initials, sent_time), CONNECT_ONE_SHOT)
-	_board.submit(Settings.TRACK_ID, initials, _time, best_lap)
+	_board.submit(Tracks.current().id, initials, _time, best_lap)
 
 
 func _show_board(initials: String, finished_time: float) -> void:
@@ -461,10 +461,11 @@ func _online_results(ranking: Array) -> String:
 ## more common as the road goes on.
 func _spawn_traffic() -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = Settings.OBSTACLE_SEED
+	rng.seed = Tracks.current().seed
+	var gap_scale := Tracks.current().gap_scale
 	# A row that starts at distance d meets the player roughly at d * factor.
 	var average_speed := (Settings.TOP_SPEED_START + Settings.TOP_SPEED) / 2.0
-	var factor := average_speed / (average_speed - Settings.TRAFFIC_SPEED)
+	var factor := average_speed / (average_speed - Tracks.current().speed_for(TrafficDriver.Kind.NORMAL))
 	var last_row := (_race_length - 100.0) / factor   # later rows are never reached
 	var d := Settings.FIRST_OBSTACLE_AT
 	var previous_open := -1   # the open lane of the last two-car row, or -1
@@ -486,13 +487,13 @@ func _spawn_traffic() -> void:
 		else:
 			blocked.append(rng.randi() % Settings.LANES)
 			previous_open = -1
-		var gap_min := lerpf(Settings.GAP_MIN_START, Settings.GAP_MIN_END, progress)
+		var gap_min := lerpf(Settings.GAP_MIN_START, Settings.GAP_MIN_END, progress) * gap_scale
 		var stagger := minf(lerpf(Settings.STAGGER_START, Settings.STAGGER_END, progress), gap_min / 2.0)
 		for lane in blocked:
-			_add_traffic_car(d + rng.randf_range(0.0, stagger), lane, _pick_kind(rng, progress, blocked.size() == 1))
+			_add_traffic_car(d + rng.randf_range(0.0, stagger), lane, _pick_kind(rng, progress, blocked.size() == 1), rng)
 		d += rng.randf_range(
 			gap_min,
-			lerpf(Settings.GAP_MAX_START, Settings.GAP_MAX_END, progress))
+			lerpf(Settings.GAP_MAX_START, Settings.GAP_MAX_END, progress) * gap_scale)
 
 
 ## Weavers and brakers only go in single-car rows, so a row never has more
@@ -510,17 +511,21 @@ func _pick_kind(rng: RandomNumberGenerator, progress: float, single: bool) -> Tr
 	return TrafficDriver.Kind.NORMAL
 
 
-func _add_traffic_car(start_distance: float, lane: int, kind: TrafficDriver.Kind) -> void:
+func _add_traffic_car(start_distance: float, lane: int, kind: TrafficDriver.Kind, rng: RandomNumberGenerator) -> void:
 	var t: Car = CAR_SCENE.instantiate()
 	add_child(t)
 	t.track = _track
-	t.top_speed = Settings.TRAFFIC_SPEED
-	var models: Array = MODELS[kind]
-	t.set_model(models[randi() % models.size()])
+	t.top_speed = Tracks.current().speed_for(kind)
+	if Tracks.current().look == TrackDef.Look.CAFE:
+		t.set_node_model(BeachProps.make(kind, rng))   # umbrellas, walkers, crabs...
+	else:
+		var models: Array = MODELS[kind]
+		t.set_model(models[randi() % models.size()])
 	if kind == TrafficDriver.Kind.TRUCK:
 		t.extra_length = Settings.TRUCK_EXTRA_LENGTH
 	t.set_meta("start_distance", start_distance)
 	t.set_meta("start_lane", lane)
+	t.set_meta("kind", kind)
 	var driver := TrafficDriver.new()
 	driver.car = t
 	driver.player = _car
@@ -534,7 +539,7 @@ func _add_traffic_car(start_distance: float, lane: int, kind: TrafficDriver.Kind
 ## and the odd shield (set the odds in settings.gd).
 func _spawn_pickups() -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = Settings.OBSTACLE_SEED + 1
+	rng.seed = Tracks.current().seed + 1
 	var d := Settings.PICKUP_FIRST_AT
 	while d < _race_length - 100.0:
 		var roll := rng.randf()

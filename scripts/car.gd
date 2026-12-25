@@ -41,6 +41,13 @@ func place(at_distance: float, at_lane: int, at_speed: float) -> void:
 	_update_placement()
 
 
+## Use a model built in code instead (the beach obstacles).
+func set_node_model(node: Node3D) -> void:
+	for child in _model.get_children():
+		child.queue_free()
+	_model.add_child(node)
+
+
 ## Swap the 3D model (traffic uses different vehicles).
 func set_model(scene: PackedScene) -> void:
 	for child in _model.get_children():

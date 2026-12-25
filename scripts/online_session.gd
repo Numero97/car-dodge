@@ -13,6 +13,7 @@ extends Node
 signal roster_changed
 signal start_received
 signal failed(reason: String)
+signal track_mismatch(track_id: String)   # the host's room is on a different track
 
 const MAX_PLAYERS := 4
 const STATE_EVERY := 0.1      # seconds between position messages
@@ -24,6 +25,7 @@ var my_name := "AAA"
 var code := ""
 var is_host := false
 var race_started := false
+var track_id := ""
 var in_room := false              # the host accepted us (or we are the host)
 var order: Array[String] = []     # player ids; the host is first
 var players := {}                 # id -> {name, d, l, s, finish, seen}
@@ -53,6 +55,7 @@ func open(room_code: String, player_name: String, host: bool) -> void:
 	code = room_code.to_upper()
 	my_name = player_name
 	is_host = host
+	track_id = Tracks.current().id
 	my_id = "%08x" % randi()
 	_room = NetRoom.new()
 	add_child(_room)
@@ -157,7 +160,7 @@ func _send_roster() -> void:
 	var list := []
 	for id in order:
 		list.append([id, players[id]["name"]])
-	_room.send("roster", {"list": list})
+	_room.send("roster", {"list": list, "track": track_id})
 
 
 func _apply_roster(data: Dictionary) -> void:
@@ -168,6 +171,10 @@ func _apply_roster(data: Dictionary) -> void:
 	for entry in list:
 		ids.append(str(entry[0]))
 	if not ids.has(my_id):
+		return
+	track_id = str(data.get("track", Tracks.current().id))
+	if track_id != Tracks.current().id:
+		track_mismatch.emit(track_id)
 		return
 	for entry in list:
 		var id := str(entry[0])
