@@ -85,7 +85,7 @@ func _build_visuals() -> void:
 		t.origin.y -= 0.05
 		slabs.append(t)
 		d += slab
-	_add_boxes(Vector3(road_width, 0.1, slab + 0.4), Color(0.22, 0.22, 0.25), slabs)
+	_add_boxes(Vector3(road_width, 0.1, slab + 0.4), Color(0.25, 0.25, 0.28), slabs)
 
 	# Dashed lines between lanes.
 	var dashes: Array[Transform3D] = []
@@ -108,21 +108,15 @@ func _build_visuals() -> void:
 			t.origin.y += 0.6
 			posts.append(t)
 		d += Settings.POST_SPACING
-	_add_boxes(Vector3(0.3, 1.2, 0.3), Color(0.9, 0.6, 0.1), posts)
+	_add_boxes(Vector3(0.3, 1.2, 0.3), Color(1.0, 0.5, 0.4), posts)
 
 	# Start/finish line: a white strip across the road.
 	var finish := place_transform(0.0, 0.0)
 	finish.origin.y += 0.02
 	_add_boxes(Vector3(road_width, 0.02, 1.5), Color(1, 1, 1), [finish])
 
-	# Ground: one big green slab under everything.
-	var ground := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(_extent + 1200.0, 0.1, _extent + 1200.0)
-	mesh.material = _material(Color(0.25, 0.5, 0.25))
-	ground.mesh = mesh
-	ground.position = _center + Vector3(0, -0.2, 0)
-	add_child(ground)
+	# Everything else (sand, sea, palm trees, signs...) is decoration, see scenery.gd.
+	Scenery.new().build(self)
 
 
 func _material(color: Color) -> StandardMaterial3D:
