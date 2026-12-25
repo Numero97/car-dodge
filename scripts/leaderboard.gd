@@ -76,6 +76,9 @@ func _describe(result: int, code: int) -> String:
 func _new_request() -> HTTPRequest:
 	var request := HTTPRequest.new()
 	request.timeout = 10.0
+	# In a browser, the browser already unpacks compressed replies. If Godot tried
+	# to unpack them again too, the request would fail, so Godot must not ask for gzip.
+	request.accept_gzip = false
 	add_child(request)
 	return request
 
