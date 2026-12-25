@@ -206,6 +206,14 @@ func _process(delta: float) -> void:
 	_update_pickups()
 	_update_info()
 	_toast_left -= delta
+	# Big only for the 3-2-1; any other message is small so you can see the cars through it.
+	var msg_size := 64 if _message.text.is_valid_int() else 28
+	if _message.label_settings == null or _message.label_settings.font_size != msg_size:
+		var ml := LabelSettings.new()
+		ml.font_size = msg_size
+		ml.outline_size = 8
+		ml.outline_color = Color.BLACK
+		_message.label_settings = ml
 	if _toast_left <= 0.0:
 		_toast.text = ""
 
@@ -374,22 +382,22 @@ func _open_mystery_box() -> void:
 		0:
 			_audio.play("good")
 			_hearts = mini(_hearts + Settings.MYSTERY_HEARTS, Settings.HEARTS)
-			_show_toast("MYSTERY: +%d HEARTS" % Settings.MYSTERY_HEARTS)
+			_show_toast("MYSTERY BOX: +%d HEARTS" % Settings.MYSTERY_HEARTS, true)
 		1:
 			_audio.play("good")
 			_turbo_factor = Settings.MYSTERY_TURBO_FACTOR
-			_show_toast("MYSTERY: TURBOS LAST %dx LONGER!" % roundi(_turbo_factor))
+			_show_toast("MYSTERY BOX: TURBOS LAST %dx LONGER!" % roundi(_turbo_factor), true)
 		2:
 			_audio.play("good")
 			_car.start_shield(Settings.MYSTERY_SHIELD_TIME)
-			_show_toast("MYSTERY: %d SECOND SHIELD!" % roundi(Settings.MYSTERY_SHIELD_TIME))
+			_show_toast("MYSTERY BOX: %d SECOND SHIELD!" % roundi(Settings.MYSTERY_SHIELD_TIME), true)
 		3:
 			_audio.play("bad")
 			_car.hit()
 			_car.spin_out()
 			_hearts = 0
 			_start_repair()
-			_show_toast("MYSTERY: SPIN OUT! ALL HEARTS LOST")
+			_show_toast("MYSTERY BOX: SPIN OUT! ALL HEARTS LOST", true)
 
 
 func _update_repair(delta: float) -> void:
@@ -438,8 +446,15 @@ func _update_pickups() -> void:
 				_open_mystery_box()
 
 
-func _show_toast(text: String) -> void:
+func _show_toast(text: String, mystery := false) -> void:
 	_toast.text = text
+	# Small and low so it never hides the road. Mystery results are a bit bigger and gold.
+	var look := LabelSettings.new()
+	look.font_size = 40 if mystery else 28
+	look.font_color = Color(1.0, 0.85, 0.2) if mystery else Color.WHITE
+	look.outline_size = 10
+	look.outline_color = Color.BLACK
+	_toast.label_settings = look
 	_toast_left = 1.5
 
 
