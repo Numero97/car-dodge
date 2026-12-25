@@ -33,6 +33,7 @@ func _ready() -> void:
 	center.add_child(box)
 
 	_add_label(box, "CAR DODGE", 72)
+	_add_label(box, Settings.TRACK_NAME, 34)
 	_add_label(box, "3 laps. Dodge the traffic. Grab pickups.", 28)
 	_add_label(box, "Change lane: A / D, arrows, stick or D-pad     Brake: S / LT", 22)
 	_add_label(box, "Hearts heal  |  Fireballs give turbo  |  Bubbles shield you  |  ? boxes are a gamble", 22)

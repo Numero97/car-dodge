@@ -101,7 +101,7 @@ const CAMERA_LATERAL_FOLLOW := 0.5 # 0 = camera stays mid-road, 1 = camera follo
 const LEADERBOARD_URL := "https://noloufovtmuaxdwzhtoc.supabase.co"
 const LEADERBOARD_KEY := "sb_publishable_OEWF56xRzI96FKMlTbcXmg_k5RIhKM3"
 const TRACK_ID := "loop-1"       # each track has its own id and its own leaderboard
-const TRACK_NAME := "Loop 1"     # the name shown to players
+const TRACK_NAME := "Holmes Beach Raceway"     # the name shown to players
 const LEADERBOARD_ROWS := 10     # how many scores the board shows
 
 # --- Touch screen --------------------------------------------------------------
