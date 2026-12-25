@@ -60,6 +60,8 @@ var _end_panel: Control                  # buttons shown after the finish
 var _again_button: Button
 var _leave_button: Button
 var _wait_label: Label
+var _called := {}                        # obstacles that already made a noise this pass
+var _call_rng := RandomNumberGenerator.new()
 var _bumped := {}                        # traffic cars that already bumped us through the shield
 
 @onready var _track: Track = $Track
@@ -296,6 +298,7 @@ func _close_menus() -> void:
 func _update_traffic() -> void:
 	for t in _traffic:
 		var ahead := t.distance - _car.distance   # how far in front of the player
+		_maybe_call_out(t, ahead)
 		# Traffic pops up when close enough, and vanishes once well behind
 		# or past the end of the road.
 		t.visible = ahead < Settings.POPUP_DISTANCE * t.get_meta("popup_scale", 1.0) and ahead > -15.0
@@ -311,6 +314,23 @@ func _update_traffic() -> void:
 				_shield_bump(t)
 			else:
 				_on_hit(t)
+
+
+## Crabs click, seagulls squawk and golf carts beep as you get near. Only some do,
+## and only once per pass, so it's a treat and not a racket.
+func _maybe_call_out(t: Car, ahead: float) -> void:
+	var voice: String = t.get_meta("voice", "")
+	if voice == "":
+		return
+	if ahead > 70.0 or ahead < 0.0:
+		if ahead < -20.0:
+			_called.erase(t)
+		return
+	if _called.has(t):
+		return
+	_called[t] = true
+	if _call_rng.randf() < 0.5:
+		_audio.play(voice, -9.0)
 
 
 ## Hitting a car with the shield up: no heart lost, but you lose some speed.
@@ -521,6 +541,7 @@ func _add_traffic_car(start_distance: float, lane: int, kind: TrafficDriver.Kind
 		t.set_node_model(prop)
 		t.top_speed = prop.get_meta("speed")
 		t.set_meta("popup_scale", prop.get_meta("popup_scale", 1.0))
+		t.set_meta("voice", prop.get_meta("voice", ""))
 	else:
 		var models: Array = MODELS[kind]
 		t.set_model(models[randi() % models.size()])

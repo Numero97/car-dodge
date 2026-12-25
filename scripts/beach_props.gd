@@ -20,6 +20,7 @@ static var _materials := {}
 static func make(kind: int, rng: RandomNumberGenerator) -> Node3D:
 	var n: Node3D
 	var speed := 0.0
+	var voice := ""
 	match kind:
 		TrafficDriver.Kind.TRUCK:
 			n = sandcastle()
@@ -27,20 +28,25 @@ static func make(kind: int, rng: RandomNumberGenerator) -> Node3D:
 		TrafficDriver.Kind.BRAKER:
 			n = golf_cart(_pick(rng))
 			speed = 28.0
+			voice = "cart"
 		TrafficDriver.Kind.WEAVER:
 			var pick := _walker(rng)
 			n = pick[0]
 			speed = pick[1]
+			voice = pick[2]
 		_:
 			var roll := rng.randf()
 			if roll < 0.4:
 				n = golf_cart(_pick(rng))
 				speed = 28.0
+				voice = "cart"
 			else:
 				var pick := _walker(rng)
 				n = pick[0]
 				speed = pick[1]
+				voice = pick[2]
 	n.set_meta("speed", speed)
+	n.set_meta("voice", voice)
 	return n
 
 
@@ -48,10 +54,10 @@ static func make(kind: int, rng: RandomNumberGenerator) -> Node3D:
 static func _walker(rng: RandomNumberGenerator) -> Array:
 	var roll := rng.randf()
 	if roll < 0.45:
-		return [person(_pick(rng), SKINS[rng.randi() % SKINS.size()], rng.randf() < 0.5), 7.0]
+		return [person(_pick(rng), SKINS[rng.randi() % SKINS.size()], rng.randf() < 0.5), 7.0, ""]
 	elif roll < 0.75:
-		return [crab(), 5.0]
-	return [seagull(), 12.0]
+		return [crab(), 5.0, "crab"]
+	return [seagull(), 12.0, "gull"]
 
 
 static func _pick(rng: RandomNumberGenerator) -> Color:

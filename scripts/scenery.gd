@@ -10,7 +10,8 @@ const KIT := "res://assets/racing_kit/"
 const SIGNS := [
 	"WELCOME TO\nANNA MARIA\nISLAND", "ORANGES\n2 FOR $1", "GATOR FARM\n5 MILES", "SPRING\nBREAK!",
 	"KEY LIME\nPIE", "BEACH BAR\nNEXT EXIT", "WEAR\nSUNSCREEN", "MIND THE\nSEAGULLS",
-	"SHARKS?\nNAH", "SUNSHINE\nSTATE",
+	"SHARKS?\nNAH", "SUNSHINE\nSTATE", "BEAN POINT\nSUNSETS", "CITY PIER\nAHEAD", "FREE TROLLEY\nEVERY 20 MIN",
+	"TURTLE NESTING\nSLOW DOWN", "ISLAND TIME:\nNO RUSH", "BRIDGE STREET\nTHIS WAY",
 ]
 const PASTELS := [
 	Color(1.0, 0.72, 0.75), Color(0.72, 0.93, 0.85), Color(1.0, 0.9, 0.62),
@@ -23,7 +24,7 @@ const BRIGHTS := [
 const CAFE_SIGNS := [
 	"BEACH CAFE\nSUPER LOOP", "COLD DRINKS\nNEXT LAP", "FRESH GROUPER\nSANDWICH", "WATCH FOR\nWALKERS",
 	"MIND THE\nCRABS", "SEAGULLS HAVE\nRIGHT OF WAY", "LIVE MUSIC\nTONIGHT", "SUNSET AT\nTHE CAFE",
-	"KEY LIME PIE\nSOLD OUT", "FLIP FLOPS\nREQUIRED",
+	"KEY LIME PIE\nSOLD OUT", "FLIP FLOPS\nREQUIRED", "ANNA MARIA\nISLAND", "FREE TROLLEY\nSTOPS HERE", "MANATEE\nCROSSING", "SUNSET\nTAKES 20 MIN",
 ]
 const SAND := Color(0.66, 0.57, 0.38)
 
@@ -62,6 +63,7 @@ func build(t: Track) -> void:
 	_build_buildings()
 	_build_signs()
 	_build_start_area()
+	_build_clouds()
 	if _cafe:
 		_build_cafe_complex()
 	track.add_child(self)
@@ -513,12 +515,7 @@ func _part(parent: Node3D, size: Vector3, color: Color, pos: Vector3) -> MeshIns
 # --- Start line ----------------------------------------------------------------
 
 func _build_start_area() -> void:
-	var arch: Node3D = load(KIT + "overhead.glb").instantiate()
-	var k := (_road_half * 2.0 + 2.0) / 1.26
-	var t := track.place_transform(0.0, 0.0)
-	arch.transform = Transform3D(t.basis * Basis.from_scale(Vector3.ONE * k),
-			t.origin + t.basis * Vector3(-0.15 * k, 0, 0))
-	add_child(arch)
+	_build_arch()
 	var side := _outer_side(0.0)
 	for i in 2:
 		var flag: Node3D = load(KIT + "flagCheckers.glb").instantiate()
@@ -532,6 +529,97 @@ func _build_start_area() -> void:
 		stand.transform = Transform3D(Basis.looking_at(-face, Vector3.UP) * Basis.from_scale(Vector3.ONE * 10.0),
 				st.origin + Vector3(0, -0.15, 0))
 		add_child(stand)
+
+
+## A bigger, brighter start arch: two striped pillars, a checkered beam,
+## a START / FINISH banner and a string of pennant flags.
+func _build_arch() -> void:
+	var arch := Node3D.new()
+	var half := _road_half + 1.2
+	var tall := 9.0
+	var stripes := Image.create(2, 2, false, Image.FORMAT_RGB8)
+	stripes.set_pixel(0, 0, Color.WHITE)
+	stripes.set_pixel(1, 1, Color.WHITE)
+	stripes.set_pixel(1, 0, Color(0.08, 0.08, 0.1))
+	stripes.set_pixel(0, 1, Color(0.08, 0.08, 0.1))
+	var checks := StandardMaterial3D.new()
+	checks.albedo_texture = ImageTexture.create_from_image(stripes)
+	checks.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	checks.uv1_scale = Vector3(half * 2.0, 1.0, 1.0)
+	for side in [-1.0, 1.0]:
+		_part(arch, Vector3(1.4, tall, 1.4), Color(1.0, 0.35, 0.3), Vector3(side * half, tall / 2.0, 0))
+		_part(arch, Vector3(1.6, 1.0, 1.6), Color.WHITE, Vector3(side * half, 0.5, 0))
+		_part(arch, Vector3(1.6, 0.8, 1.6), Color(0.1, 0.75, 0.85), Vector3(side * half, tall, 0))
+	var beam := _part(arch, Vector3(half * 2.0 + 1.6, 1.2, 1.2), Color.WHITE, Vector3(0, tall + 0.2, 0))
+	beam.material_override = checks
+	_part(arch, Vector3(half * 2.0 - 1.0, 3.0, 0.4), Color(0.1, 0.75, 0.85), Vector3(0, tall - 1.8, 0))
+	for z in [0.25, -0.25]:
+		var l := Label3D.new()
+		l.text = "START / FINISH"
+		l.font_size = 105
+		l.pixel_size = 0.012
+		l.outline_size = 24
+		l.modulate = Color.WHITE
+		l.position = Vector3(0, tall - 1.8, z * 1.0)
+		if z < 0:
+			l.rotation.y = PI
+		arch.add_child(l)
+	# Pennant flags strung along the beam.
+	var n := 14
+	for i in n:
+		var x := lerpf(-half, half, float(i) / (n - 1))
+		var flag := MeshInstance3D.new()
+		var prism := PrismMesh.new()
+		prism.size = Vector3(1.0, 1.4, 0.05)
+		flag.mesh = prism
+		flag.material_override = _material(BRIGHTS[i % BRIGHTS.size()])
+		flag.rotation.z = PI
+		flag.position = Vector3(x, tall - 3.8 - 0.1 * sin(i * 0.9), 0)
+		arch.add_child(flag)
+	var t := track.place_transform(0.0, 0.0)
+	arch.transform = Transform3D(t.basis, t.origin)
+	add_child(arch)
+
+
+## Puffy white clouds high above, drifting slowly round the island.
+func _build_clouds() -> void:
+	var sky := Node3D.new()
+	sky.name = "Clouds"
+	add_child(sky)
+	sky.position = _center
+	var white := StandardMaterial3D.new()
+	white.albedo_color = Color(1, 1, 1)
+	white.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _def.seed + 99
+	for c in 26:
+		var cloud := Node3D.new()
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(250.0, 900.0)
+		cloud.position = Vector3(cos(a) * r, rng.randf_range(110.0, 190.0), sin(a) * r)
+		var puffs := rng.randi_range(3, 6)
+		for p in puffs:
+			var m := MeshInstance3D.new()
+			var sph := SphereMesh.new()
+			sph.radius = 1.0
+			sph.height = 2.0
+			sph.radial_segments = 10
+			sph.rings = 5
+			m.mesh = sph
+			m.material_override = white
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var w := rng.randf_range(18.0, 34.0)
+			m.scale = Vector3(w, w * 0.4, w * 0.7)
+			m.position = Vector3((p - puffs / 2.0) * w * 0.9, rng.randf_range(-3.0, 4.0), rng.randf_range(-8.0, 8.0))
+			cloud.add_child(m)
+		sky.add_child(cloud)
+	set_process(true)
+
+
+func _process(delta: float) -> void:
+	var sky := get_node_or_null("Clouds")
+	if sky != null:
+		sky.rotate_y(delta * 0.004)   # a very slow drift
 
 
 # --- Helpers -------------------------------------------------------------------
