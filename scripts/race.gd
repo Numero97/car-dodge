@@ -56,6 +56,10 @@ var _online: OnlineSession               # set when playing an online room
 var _remote: RemoteField
 var _countdown := 0.0                    # seconds of 3-2-1 left before an online race starts
 var _state_timer := 0.0
+var _end_panel: Control                  # buttons shown after the finish
+var _again_button: Button
+var _leave_button: Button
+var _wait_label: Label
 var _bumped := {}                        # traffic cars that already bumped us through the shield
 
 @onready var _track: Track = $Track
@@ -77,6 +81,7 @@ func _ready() -> void:
 	_input.restart_requested.connect(_on_restart_request)
 	_input.tapped.connect(_on_tap)
 	_make_top_right_label()
+	_make_end_panel()
 	var touch_hud := TouchHud.new()
 	touch_hud.input = _input
 	$HUD.add_child(touch_hud)
@@ -100,7 +105,7 @@ func _ready() -> void:
 
 ## A tap restarts the race, but only once it is over (so a stray tap can't wipe a run).
 func _on_tap() -> void:
-	if _finished and Time.get_ticks_msec() >= _ignore_taps_until:
+	if _online == null and _finished and Time.get_ticks_msec() >= _ignore_taps_until:
 		_on_restart_request()
 
 
@@ -109,16 +114,41 @@ func _on_tap() -> void:
 func _on_restart_request() -> void:
 	if _online == null:
 		_restart()
-	elif _finished:
+	elif _finished and _online.is_host:
+		_online.start_race()   # rematch with everybody in the room
+
+
+func _on_again() -> void:
+	if _online == null:
+		_restart()
+	elif _online.is_host:
+		_online.start_race()
+
+
+## Back to the title screen (leaving the online room if we are in one).
+func _on_leave() -> void:
+	if _online != null:
 		_online.leave()
-		get_tree().paused = false
-		get_tree().reload_current_scene()
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
+## Everybody in the room goes again from the start line.
+func _on_rematch() -> void:
+	if _countdown > 0.0:
+		return
+	_restart()
+	_countdown = 3.0
+	_car.locked = true
+	_state_timer = 0.0
 
 
 ## An online room is full of players and the host pressed START.
 func _begin_online(session: OnlineSession) -> void:
 	_online = session
 	session.reparent(self)
+	if not session.start_received.is_connected(_on_rematch):
+		session.start_received.connect(_on_rematch)
 	session.failed.connect(func(why: String) -> void: _show_toast("Connection lost: " + why))
 	_audio.start_engine()
 	_remote = RemoteField.new()
@@ -404,6 +434,10 @@ func _update_info() -> void:
 		_car.speed, _hits, maxf(_race_length - _car.distance, 0.0)]
 	_top_right.text = "LAP %d / %d\n%s" % [
 		mini(_lap, Settings.LAPS), Settings.LAPS, Leaderboard.format_time(_time)]
+	_end_panel.visible = _finished and Time.get_ticks_msec() >= _ignore_taps_until
+	_again_button.visible = _online == null or _online.is_host
+	_leave_button.text = "MENU" if _online == null else "LEAVE ROOM"
+	_wait_label.text = "Waiting for the host to start another race..." if _online != null and not _online.is_host else ""
 	if _online != null:
 		var ranking := _online.standings()
 		_top_right.text += "\nPOS %d / %d" % [maxi(ranking.find(_online.my_id) + 1, 1), ranking.size()]
@@ -418,7 +452,7 @@ func _online_results(ranking: Array) -> String:
 		var p: Dictionary = _online.players[ranking[i]]
 		var when := Leaderboard.format_time(p["finish"]) if p["finish"] >= 0.0 else "racing..."
 		text += "%d.  %s   %s%s\n" % [i + 1, p["name"], when, "   <- you" if ranking[i] == _online.my_id else ""]
-	return text + "\nPress R, Enter or Start (or tap) to leave"
+	return text
 
 
 ## Fixed traffic layout: the same seed always gives the same road.
@@ -576,3 +610,40 @@ func _make_top_right_label() -> void:
 	_top_right.add_theme_color_override("font_outline_color", Color.BLACK)
 	_top_right.add_theme_constant_override("outline_size", 10)
 	$HUD.add_child(_top_right)
+
+
+## RACE AGAIN and MENU buttons for after the finish (so phones need no keyboard).
+func _make_end_panel() -> void:
+	var box := VBoxContainer.new()
+	box.anchor_left = 0.5
+	box.anchor_right = 0.5
+	box.anchor_top = 1.0
+	box.anchor_bottom = 1.0
+	box.offset_left = -220.0
+	box.offset_right = 220.0
+	box.offset_top = -250.0
+	box.offset_bottom = -24.0
+	box.alignment = BoxContainer.ALIGNMENT_END
+	box.add_theme_constant_override("separation", 12)
+	box.visible = false
+	$HUD.add_child(box)
+	_end_panel = box
+	_wait_label = Label.new()
+	_wait_label.add_theme_font_size_override("font_size", 24)
+	_wait_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	_wait_label.add_theme_constant_override("outline_size", 8)
+	_wait_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_wait_label)
+	_again_button = _end_button(box, "RACE AGAIN", _on_again)
+	_leave_button = _end_button(box, "MENU", _on_leave)
+
+
+func _end_button(parent: Control, text: String, on_press: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE   # keys are handled elsewhere; this is for fingers and the mouse
+	b.add_theme_font_size_override("font_size", 36)
+	b.custom_minimum_size = Vector2(440, 76)
+	b.pressed.connect(on_press)
+	parent.add_child(b)
+	return b

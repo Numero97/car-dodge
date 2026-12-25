@@ -38,7 +38,7 @@ func _ready() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 16)
+	box.add_theme_constant_override("separation", 8)
 	center.add_child(box)
 
 	_label(box, headline if headline != "" else "FINISHED!  %s" % Leaderboard.format_time(total_time), 52)
@@ -46,22 +46,25 @@ func _ready() -> void:
 
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 40)
+	row.add_theme_constant_override("separation", 36)
 	box.add_child(row)
 	for i in slots:
 		var column := VBoxContainer.new()
 		row.add_child(column)
-		column.add_child(_button("▲", func(): _change(i, 1), 36, Vector2(90, 60)))
-		var letter := _label(column, "A", 96)
+		column.add_child(_button("▲", func(): _change(i, 1), 56, Vector2(130, 92)))
+		var letter := _label(column, "A", 84)
 		_slot_labels.append(letter)
-		column.add_child(_button("▼", func(): _change(i, -1), 36, Vector2(90, 60)))
+		column.add_child(_button("▼", func(): _change(i, -1), 56, Vector2(130, 92)))
 
+	var gap := Control.new()   # empty space, so a slip of the thumb on the arrows cannot hit SUBMIT
+	gap.custom_minimum_size = Vector2(0, 36)
+	box.add_child(gap)
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
-	buttons.add_theme_constant_override("separation", 40)
+	buttons.add_theme_constant_override("separation", 80)
 	box.add_child(buttons)
-	buttons.add_child(_button("SUBMIT", _submit, 34, Vector2(240, 64)))
-	buttons.add_child(_button("SKIP", _skip, 34, Vector2(240, 64)))
+	buttons.add_child(_button("SUBMIT", _submit, 34, Vector2(260, 72)))
+	buttons.add_child(_button("SKIP", _skip, 34, Vector2(260, 72)))
 	_label(box, "Type letters, or use the arrows / stick, then press Enter or A", 20)
 	_refresh()
 

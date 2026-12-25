@@ -118,8 +118,8 @@ func _on_message(event: String, data: Dictionary) -> void:
 			if data.get("i", "") == my_id:
 				_fail(str(data.get("why", "Can't join this room.")))
 		"start":
-			if not is_host and in_room and not race_started:
-				_begin_race()
+			if not is_host and in_room:
+				_begin_race()   # also used for a rematch in the same room
 		"state":
 			var p: Dictionary = players.get(data.get("i", ""), {})
 			if not p.is_empty():
@@ -197,9 +197,9 @@ func _on_bye(id: String) -> void:
 		roster_changed.emit()
 
 
-## Host only: tell everybody to start counting down.
+## Host only: tell everybody to start counting down. (After a race this is a rematch.)
 func start_race() -> void:
-	if not is_host or race_started:
+	if not is_host:
 		return
 	_room.send("start", {})
 	_begin_race()
@@ -210,6 +210,8 @@ func _begin_race() -> void:
 	for id in players:
 		players[id]["seen"] = now()
 		players[id]["finish"] = -1.0
+		players[id]["d"] = 0.0
+		players[id]["s"] = 0.0
 	start_received.emit()
 
 
