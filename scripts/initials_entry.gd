@@ -51,10 +51,10 @@ func _ready() -> void:
 	for i in slots:
 		var column := VBoxContainer.new()
 		row.add_child(column)
-		column.add_child(_button("▲", func(): _change(i, 1), 56, Vector2(130, 92)))
+		column.add_child(_arrow_button(true, func(): _change(i, 1)))
 		var letter := _label(column, "A", 84)
 		_slot_labels.append(letter)
-		column.add_child(_button("▼", func(): _change(i, -1), 56, Vector2(130, 92)))
+		column.add_child(_arrow_button(false, func(): _change(i, -1)))
 
 	var gap := Control.new()   # empty space, so a slip of the thumb on the arrows cannot hit SUBMIT
 	gap.custom_minimum_size = Vector2(0, 36)
@@ -140,6 +140,25 @@ func _load_saved() -> void:
 	if saved.length() == 3:
 		for i in 3:
 			_letters[i] = clampi(saved.unicode_at(i) - 65, 0, 25)
+
+
+## An up or down arrow button. The triangle is drawn as a shape, not typed as
+## a character, because some phones' fonts have no arrow symbols.
+func _arrow_button(up: bool, on_press: Callable) -> Button:
+	var b := _button("", on_press, 40, Vector2(130, 92))
+	var shape := Control.new()
+	shape.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shape.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shape.draw.connect(func() -> void:
+		var c := shape.size / 2.0
+		var w := 30.0
+		var h := 18.0
+		var dir := -1.0 if up else 1.0
+		shape.draw_colored_polygon(PackedVector2Array([
+			c + Vector2(-w, -dir * h), c + Vector2(w, -dir * h), c + Vector2(0, dir * h)]),
+			Color(0.92, 0.92, 0.92)))
+	b.add_child(shape)
+	return b
 
 
 func _button(text: String, on_press: Callable, size: int, min_size: Vector2) -> Button:
