@@ -9,6 +9,9 @@ var board: Leaderboard
 var highlight_initials := ""   # this row is drawn in gold (the score you just set)
 var highlight_time := -1.0
 
+var _track: TrackDef
+var _title: Label
+var _track_button: Button
 var _grid: GridContainer
 var _status: Label
 var _back: Button
@@ -30,25 +33,39 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation", 14)
 	center.add_child(box)
 
-	_label(box, "LEADERBOARD", 56)
-	_label(box, Tracks.current().title, 28)
+	_label(box, "LEADERBOARD", 48)
+	_track = Tracks.current()
+	_title = _label(box, _track.title, 28)
 	_status = _label(box, "Loading...", 26)
 	_grid = GridContainer.new()
 	_grid.columns = 4
 	_grid.add_theme_constant_override("h_separation", 48)
+	_grid.add_theme_constant_override("v_separation", 0)
 	box.add_child(_grid)
+
+	var buttons := HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override("separation", 30)
+	box.add_child(buttons)
+	if Tracks.all().size() > 1:
+		_track_button = Button.new()
+		_track_button.text = "OTHER TRACK"
+		_track_button.add_theme_font_size_override("font_size", 28)
+		_track_button.custom_minimum_size = Vector2(300, 54)
+		_track_button.pressed.connect(_next_track)
+		buttons.add_child(_track_button)
 
 	_back = Button.new()
 	_back.text = "BACK"
 	_back.add_theme_font_size_override("font_size", 32)
 	_back.custom_minimum_size = Vector2(240, 60)
 	_back.pressed.connect(_close)
-	box.add_child(_back)
+	buttons.add_child(_back)
 	_back.grab_focus()
 
 	board.scores_loaded.connect(_on_loaded)
 	board.scores_failed.connect(_on_failed)
-	board.fetch(Tracks.current().id)
+	board.fetch(_track.id)
 
 
 func _exit_tree() -> void:
@@ -70,17 +87,33 @@ func _close() -> void:
 	queue_free()
 
 
+## Show the next track's board.
+func _next_track() -> void:
+	var all := Tracks.all()
+	_track = all[(all.find(_track) + 1) % all.size()]
+	_title.text = _track.title
+	_status.text = "Loading..."
+	for c in _grid.get_children():
+		c.queue_free()
+	_track_button.disabled = true   # until this answer arrives, so replies can't mix
+	board.fetch(_track.id)
+
+
 func _on_failed() -> void:
+	if _track_button != null:
+		_track_button.disabled = false
 	_status.text = "Couldn't reach the leaderboard.\n%s" % board.last_error
 
 
 func _on_loaded(rows: Array) -> void:
+	if _track_button != null:
+		_track_button.disabled = false
 	_status.text = "" if not rows.is_empty() else "No scores yet. Be the first!"
 	for cell in ["#", "NAME", "TIME", "BEST LAP"]:
 		_cell(cell, Color(0.7, 0.8, 1.0))
 	var rank := 1
 	for row in rows:
-		var mine: bool = row["initials"] == highlight_initials \
+		var mine: bool = _track == Tracks.current() and row["initials"] == highlight_initials \
 				and absf(float(row["race_time"]) - highlight_time) < 0.02
 		var color := Color(1.0, 0.85, 0.2) if mine else Color.WHITE
 		_cell(str(rank), color)
@@ -94,7 +127,7 @@ func _on_loaded(rows: Array) -> void:
 func _cell(text: String, color: Color) -> void:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", 28)
+	l.add_theme_font_size_override("font_size", 24)
 	l.add_theme_color_override("font_color", color)
 	_grid.add_child(l)
 

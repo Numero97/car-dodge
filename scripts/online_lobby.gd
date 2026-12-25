@@ -39,15 +39,35 @@ func _clear() -> VBoxContainer:
 
 func _show_menu(message := "") -> void:
 	var box := _clear()
-	_label(box, "ONLINE RACE", 64)
+	_label(box, "MULTIPLAYER", 64)
 	_label(box, "Up to 4 players, each on their own screen.", 26)
 	if message != "":
 		_label(box, message, 28, Color(1.0, 0.45, 0.4))
 	_label(box, "", 10)
-	var create := _button(box, "CREATE ROOM", func() -> void: _ask_name(true))
+	var create := _button(box, "CREATE ROOM", func() -> void: _ask_track())
 	_button(box, "JOIN ROOM", func() -> void: _ask_name(false))
 	_button(box, "BACK", _close)
 	create.grab_focus()
+
+
+## The host picks the track first. Everyone who joins gets the same one.
+func _ask_track() -> void:
+	_root.visible = false
+	var select := TrackSelect.new()
+	select.closed.connect(_show_menu)
+	select.chosen.connect(func(def: TrackDef) -> void:
+		if def == Tracks.current():
+			_ask_name(true)
+			return
+		Tracks.set_current(def)
+		Tracks.pending = "create"
+		get_tree().paused = false
+		get_tree().reload_current_scene())
+	add_child(select)
+
+
+func begin_create() -> void:
+	_ask_name(true)
 
 
 func _ask_name(create: bool) -> void:

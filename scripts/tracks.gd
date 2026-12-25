@@ -4,6 +4,7 @@ extends RefCounted
 ## To add a track: make another TrackDef in _make_all() below, then give it a
 ## look in scenery.gd.
 
+static var pending := ""   # what to do right after the scene reloads for a track change: "single" or "create"
 static var rejoin := {}   # set when a room made us switch tracks: the code and name to join again
 static var _all: Array[TrackDef] = []
 static var _current: TrackDef
@@ -36,6 +37,7 @@ static func _make_all() -> void:
 	var holmes := TrackDef.new()
 	holmes.id = "loop-1"
 	holmes.title = "Holmes Beach Raceway"
+	holmes.blurb = "A classic loop. Dodge the traffic."
 	holmes.shape = TrackDef.Shape.LOOP
 	holmes.look = TrackDef.Look.HOLMES
 	holmes.lap_length = Settings.LAP_LENGTH
@@ -46,6 +48,7 @@ static func _make_all() -> void:
 	var cafe := TrackDef.new()
 	cafe.id = "beach-cafe-8"
 	cafe.title = "Beach Cafe Super Loop"
+	cafe.blurb = "Figure 8! Dodge umbrellas, crabs and beach-goers."
 	cafe.shape = TrackDef.Shape.FIGURE_EIGHT
 	cafe.look = TrackDef.Look.CAFE
 	cafe.lap_length = 1700.0

@@ -30,12 +30,7 @@ func place_transform(distance: float, lateral: float) -> Transform3D:
 
 ## One point on the unit-sized loop shape. angle goes 0 .. TAU once around.
 func _loop_shape(angle: float) -> Vector3:
-	if Tracks.current().shape == TrackDef.Shape.FIGURE_EIGHT:
-		return Vector3(cos(angle), 0.0, sin(2.0 * angle) * 0.6)   # a figure 8 lying on its side
-	var w := 0.15 * Settings.LOOP_WOBBLE
-	var x := cos(angle) + w * cos(3.0 * angle)
-	var z := (sin(angle) + 0.8 * w * sin(2.0 * angle)) / Settings.LOOP_RATIO
-	return Vector3(x, 0.0, z)
+	return Tracks.current().unit_shape(angle)
 
 
 func _build_loop() -> void:

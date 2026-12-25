@@ -1,6 +1,6 @@
 class_name StartScreen
 extends CanvasLayer
-## The title screen with a small menu: START RACE and LEADERBOARD.
+## The title screen with a small menu: SINGLE PLAYER, MULTIPLAYER and LEADERBOARD.
 ## The game is paused behind it until you start. Browsers also need that
 ## first press before they will allow any sound to play.
 ## Menu: up/down + Enter/A on keyboard and controller, or tap/click.
@@ -39,15 +39,19 @@ func _ready() -> void:
 	_add_label(box, "Hearts heal  |  Fireballs give turbo  |  Bubbles shield you  |  ? boxes are a gamble", 22)
 	_add_label(box, "Phone: swipe left / right to change lane, hold BRAKE to brake", 22)
 
-	_start_button = _add_button(box, "START RACE", _on_start)
+	_start_button = _add_button(box, "SINGLE PLAYER", _on_single)
 	if board != null and board.is_configured():
-		_add_button(box, "ONLINE RACE", _on_online)
+		_add_button(box, "MULTIPLAYER", _on_online)
 		_add_button(box, "LEADERBOARD", _on_leaderboard)
-	if Tracks.all().size() > 1:
-		var track_button := _add_button(box, "TRACK: " + Tracks.current().title, _on_track)
-		track_button.add_theme_font_size_override("font_size", 28)
-		track_button.custom_minimum_size = Vector2(560, 56)
 	_start_button.grab_focus()
+	# The scene just reloaded because a track was chosen: carry on from there.
+	match Tracks.pending:
+		"single":
+			Tracks.pending = ""
+			call_deferred("_on_start")
+		"create":
+			Tracks.pending = ""
+			call_deferred("_resume_create")
 	# A room on another track sent us here: join it again now.
 	if not Tracks.rejoin.is_empty():
 		var again: Dictionary = Tracks.rejoin
@@ -56,12 +60,31 @@ func _ready() -> void:
 		_lobby.auto_join(again["code"], again["name"])
 
 
-## Pick the next track. The whole scene reloads so the new road appears behind the menu.
-func _on_track() -> void:
-	var all := Tracks.all()
-	Tracks.set_current(all[(all.find(Tracks.current()) + 1) % all.size()])
+## SINGLE PLAYER: choose a track, then race.
+func _on_single() -> void:
+	var select := TrackSelect.new()
+	select.closed.connect(func() -> void:
+		_menu.visible = true
+		_start_button.grab_focus())
+	select.chosen.connect(_start_single)
+	add_child(select)
+	_menu.visible = false
+
+
+func _start_single(def: TrackDef) -> void:
+	if def == Tracks.current():
+		_on_start()
+		return
+	# The track is built when the scene loads, so load it again with the new track.
+	Tracks.set_current(def)
+	Tracks.pending = "single"
 	get_tree().paused = false
 	get_tree().reload_current_scene()
+
+
+func _resume_create() -> void:
+	_on_online()
+	_lobby.begin_create()
 
 
 func _on_start() -> void:
