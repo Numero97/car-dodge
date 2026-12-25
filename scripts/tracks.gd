@@ -48,17 +48,17 @@ static func _make_all() -> void:
 	var cafe := TrackDef.new()
 	cafe.id = "beach-cafe-8"
 	cafe.title = "Beach Cafe Super Loop"
-	cafe.blurb = "Figure 8! Dodge umbrellas, crabs and beach-goers."
+	cafe.blurb = "Figure 8! Dodge golf carts, crabs, birds and beach-goers."
 	cafe.shape = TrackDef.Shape.FIGURE_EIGHT
 	cafe.look = TrackDef.Look.CAFE
 	cafe.lap_length = 1700.0
 	cafe.seed = 31337
-	cafe.gap_scale = 1.3
+	cafe.gap_scale = 1.15
 	cafe.road_color = Color(0.42, 0.33, 0.24)   # boardwalk planks
 	cafe.obstacle_speed = {
-		TrafficDriver.Kind.NORMAL: 0.0,    # umbrellas stay put
-		TrafficDriver.Kind.TRUCK: 0.0,     # so do sandcastles
-		TrafficDriver.Kind.WEAVER: 6.0,    # people, crabs and birds wander
-		TrafficDriver.Kind.BRAKER: 12.0,   # snack carts roll, then stop
+		TrafficDriver.Kind.NORMAL: 8.0,    # golf carts, people, crabs, birds all move
+		TrafficDriver.Kind.TRUCK: 0.0,     # sandcastles stay put
+		TrafficDriver.Kind.WEAVER: 8.0,    # these dart across the lanes
+		TrafficDriver.Kind.BRAKER: 28.0,   # golf carts that slam on the brakes
 	}
 	_all.append(cafe)

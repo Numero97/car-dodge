@@ -165,7 +165,7 @@ func _begin_online(session: OnlineSession) -> void:
 func _restart() -> void:
 	_car.reset()
 	for t in _traffic:
-		t.place(t.get_meta("start_distance"), t.get_meta("start_lane"), Tracks.current().speed_for(t.get_meta("kind")))
+		t.place(t.get_meta("start_distance"), t.get_meta("start_lane"), t.get_meta("speed"))
 		t.visible = false
 	for d in _drivers:
 		d.reset()
@@ -298,7 +298,7 @@ func _update_traffic() -> void:
 		var ahead := t.distance - _car.distance   # how far in front of the player
 		# Traffic pops up when close enough, and vanishes once well behind
 		# or past the end of the road.
-		t.visible = ahead < Settings.POPUP_DISTANCE and ahead > -15.0
+		t.visible = ahead < Settings.POPUP_DISTANCE * t.get_meta("popup_scale", 1.0) and ahead > -15.0
 		if _finished:
 			continue
 		var reach := Settings.HIT_HALF_LENGTH + t.extra_length
@@ -517,15 +517,19 @@ func _add_traffic_car(start_distance: float, lane: int, kind: TrafficDriver.Kind
 	t.track = _track
 	t.top_speed = Tracks.current().speed_for(kind)
 	if Tracks.current().look == TrackDef.Look.CAFE:
-		t.set_node_model(BeachProps.make(kind, rng))   # umbrellas, walkers, crabs...
+		var prop := BeachProps.make(kind, rng)   # golf carts, walkers, crabs, birds, sandcastles
+		t.set_node_model(prop)
+		t.top_speed = prop.get_meta("speed")
+		t.set_meta("popup_scale", prop.get_meta("popup_scale", 1.0))
 	else:
 		var models: Array = MODELS[kind]
 		t.set_model(models[randi() % models.size()])
-	if kind == TrafficDriver.Kind.TRUCK:
+	if kind == TrafficDriver.Kind.TRUCK and Tracks.current().look != TrackDef.Look.CAFE:
 		t.extra_length = Settings.TRUCK_EXTRA_LENGTH
 	t.set_meta("start_distance", start_distance)
 	t.set_meta("start_lane", lane)
 	t.set_meta("kind", kind)
+	t.set_meta("speed", t.top_speed)
 	var driver := TrafficDriver.new()
 	driver.car = t
 	driver.player = _car

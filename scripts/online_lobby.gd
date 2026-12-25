@@ -122,6 +122,7 @@ func _show_room() -> void:
 	var box := _clear()
 	_label(box, "ROOM CODE", 28)
 	_label(box, _session.code, 110, Color(1.0, 0.85, 0.2))
+	_label(box, "Track: " + Tracks.current().title + (" (picked by the host)" if not _session.is_host else ""), 28, Color(0.7, 0.9, 1.0))
 	_label(box, "Friends choose JOIN ROOM and type this code.", 24)
 	_label(box, "", 8)
 	for i in _session.order.size():

@@ -14,21 +14,44 @@ const SKINS := [Color(0.95, 0.75, 0.6), Color(0.75, 0.52, 0.38), Color(0.5, 0.34
 static var _materials := {}
 
 
-## A random obstacle of the given traffic kind.
+## A random obstacle of the given traffic kind. The node carries metadata:
+##   "speed"       how fast it moves down the road (units per second)
+##   "popup_scale" how much earlier than usual it becomes visible (sandcastles)
 static func make(kind: int, rng: RandomNumberGenerator) -> Node3D:
+	var n: Node3D
+	var speed := 0.0
 	match kind:
-		TrafficDriver.Kind.NORMAL:
-			return umbrella(_pick(rng), _pick(rng))
 		TrafficDriver.Kind.TRUCK:
-			return sandcastle()
+			n = sandcastle()
+			n.set_meta("popup_scale", 1.6)   # stands still, so show it sooner
+		TrafficDriver.Kind.BRAKER:
+			n = golf_cart(_pick(rng))
+			speed = 28.0
 		TrafficDriver.Kind.WEAVER:
+			var pick := _walker(rng)
+			n = pick[0]
+			speed = pick[1]
+		_:
 			var roll := rng.randf()
 			if roll < 0.4:
-				return person(_pick(rng), SKINS[rng.randi() % SKINS.size()], rng.randf() < 0.5)
-			elif roll < 0.7:
-				return crab()
-			return seagull()
-	return snack_cart(_pick(rng))
+				n = golf_cart(_pick(rng))
+				speed = 28.0
+			else:
+				var pick := _walker(rng)
+				n = pick[0]
+				speed = pick[1]
+	n.set_meta("speed", speed)
+	return n
+
+
+## A person, crab or seagull, and how fast it moves.
+static func _walker(rng: RandomNumberGenerator) -> Array:
+	var roll := rng.randf()
+	if roll < 0.45:
+		return [person(_pick(rng), SKINS[rng.randi() % SKINS.size()], rng.randf() < 0.5), 7.0]
+	elif roll < 0.75:
+		return [crab(), 5.0]
+	return [seagull(), 12.0]
 
 
 static func _pick(rng: RandomNumberGenerator) -> Color:
@@ -53,6 +76,7 @@ static func sandcastle() -> Node3D:
 			_cyl(n, 0.0, 0.5, 0.6, SAND.darkened(0.1), Vector3(x, 2.25, z), 8)
 	_cyl(n, 0.03, 0.03, 1.1, Color(0.9, 0.9, 0.9), Vector3(0, 2.7, 0), 5)
 	_box(n, Vector3(0.6, 0.35, 0.04), Color(1.0, 0.3, 0.3), Vector3(0.3, 3.05, 0))
+	n.scale = Vector3.ONE * 0.7   # small
 	return n
 
 
@@ -76,10 +100,10 @@ static func crab() -> Node3D:
 	var red := Color(0.95, 0.3, 0.2)
 	_ball(n, 0.6, red, Vector3(0, 0.45, 0), Vector3(1.0, 0.5, 0.75))
 	for s in [-1.0, 1.0]:
-		_box(n, Vector3(0.12, 0.12, 0.5), red, Vector3(s * 0.55, 0.55, 0.45))
-		_ball(n, 0.26, red, Vector3(s * 0.62, 0.6, 0.78), Vector3(1.0, 0.7, 1.2))
-		_cyl(n, 0.03, 0.03, 0.3, red, Vector3(s * 0.2, 0.85, 0.3), 4)
-		_ball(n, 0.08, Color.BLACK, Vector3(s * 0.2, 1.02, 0.3))
+		_box(n, Vector3(0.12, 0.12, 0.5), red, Vector3(s * 0.55, 0.55, -0.45))
+		_ball(n, 0.26, red, Vector3(s * 0.62, 0.6, -0.78), Vector3(1.0, 0.7, 1.2))
+		_cyl(n, 0.03, 0.03, 0.3, red, Vector3(s * 0.2, 0.85, -0.3), 4)
+		_ball(n, 0.08, Color.BLACK, Vector3(s * 0.2, 1.02, -0.3))
 		for i in 3:
 			_box(n, Vector3(0.5, 0.06, 0.06), red.darkened(0.15), Vector3(s * 0.7, 0.3, -0.25 + i * 0.22), Vector3(0, 0, s * 0.4))
 	n.scale = Vector3.ONE * 1.7
@@ -90,13 +114,28 @@ static func seagull() -> Node3D:
 	var n := Node3D.new()
 	var white := Color(0.97, 0.97, 0.97)
 	_ball(n, 0.38, white, Vector3(0, 0.75, 0), Vector3(0.8, 0.8, 1.3))
-	_ball(n, 0.2, white, Vector3(0, 1.1, 0.4))
-	_box(n, Vector3(0.07, 0.07, 0.25), Color(1.0, 0.75, 0.1), Vector3(0, 1.08, 0.65))
+	_ball(n, 0.2, white, Vector3(0, 1.1, -0.4))
+	_box(n, Vector3(0.07, 0.07, 0.25), Color(1.0, 0.75, 0.1), Vector3(0, 1.08, -0.65))
 	for s in [-1.0, 1.0]:
 		_box(n, Vector3(0.7, 0.05, 0.45), Color(0.6, 0.65, 0.7), Vector3(s * 0.55, 0.85, -0.05), Vector3(0, 0, s * 0.35))
 		_cyl(n, 0.025, 0.025, 0.5, Color(1.0, 0.55, 0.15), Vector3(s * 0.1, 0.25, 0.0), 4)
-	_box(n, Vector3(0.25, 0.05, 0.4), Color(0.6, 0.65, 0.7), Vector3(0, 0.8, -0.6), Vector3(0.3, 0, 0))
+	_box(n, Vector3(0.25, 0.05, 0.4), Color(0.6, 0.65, 0.7), Vector3(0, 0.8, 0.6), Vector3(-0.3, 0, 0))
 	n.scale = Vector3.ONE * 1.8
+	return n
+
+
+static func golf_cart(body: Color) -> Node3D:
+	var n := Node3D.new()
+	_box(n, Vector3(1.5, 0.55, 2.5), body, Vector3(0, 0.65, 0))
+	_box(n, Vector3(1.3, 0.25, 0.6), Color(0.95, 0.95, 0.95), Vector3(0, 1.1, 0.55))   # seat back
+	_box(n, Vector3(1.3, 0.3, 0.2), Color(0.2, 0.2, 0.25), Vector3(0, 1.15, -0.8))     # windscreen
+	for x in [-0.65, 0.65]:
+		for z in [-0.95, 0.9]:
+			_cyl(n, 0.3, 0.3, 0.2, Color(0.12, 0.12, 0.14), Vector3(x, 0.3, z), 10, Vector3(0, 0, PI / 2))
+			_cyl(n, 0.04, 0.04, 1.2, Color(0.85, 0.85, 0.85), Vector3(x, 1.5, z), 5)
+	_box(n, Vector3(1.6, 0.08, 2.3), Color(0.97, 0.97, 0.92), Vector3(0, 2.1, 0))
+	_box(n, Vector3(0.5, 0.35, 0.05), Color(1.0, 0.9, 0.3), Vector3(0, 0.75, 1.27))   # back plate
+	n.scale = Vector3.ONE * 1.15
 	return n
 
 
