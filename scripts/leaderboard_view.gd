@@ -71,7 +71,7 @@ func _close() -> void:
 
 
 func _on_failed() -> void:
-	_status.text = "Couldn't reach the leaderboard. Check your connection."
+	_status.text = "Couldn't reach the leaderboard.\n%s" % board.last_error
 
 
 func _on_loaded(rows: Array) -> void:

@@ -9,6 +9,8 @@ signal scores_loaded(rows: Array)   # rows: [{initials, race_time, best_lap}, ..
 signal scores_failed
 signal score_sent(ok: bool)
 
+var last_error := ""   # a short reason for the latest failure, shown to help find problems
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS   # keep working while the game is paused
@@ -24,8 +26,10 @@ func fetch(track: String) -> void:
 		Settings.LEADERBOARD_URL, track.uri_encode(), Settings.LEADERBOARD_ROWS]
 	var request := _new_request()
 	request.request_completed.connect(_on_fetch_done.bind(request))
-	if request.request(url, _headers()) != OK:
+	var started := request.request(url, _headers())
+	if started != OK:
 		request.queue_free()
+		last_error = "could not start request (%d)" % started
 		scores_failed.emit()
 
 
@@ -42,14 +46,31 @@ func submit(track: String, initials: String, race_time: float, best_lap: float) 
 	var headers := _headers()
 	headers.append("Content-Type: application/json")
 	headers.append("Prefer: return=minimal")
-	if request.request(Settings.LEADERBOARD_URL + "/rest/v1/scores", headers, HTTPClient.METHOD_POST, body) != OK:
+	var started := request.request(Settings.LEADERBOARD_URL + "/rest/v1/scores", headers, HTTPClient.METHOD_POST, body)
+	if started != OK:
 		request.queue_free()
+		last_error = "could not start request (%d)" % started
 		score_sent.emit(false)
 
 
 ## 83.456 -> "1:23.46"
 static func format_time(seconds: float) -> String:
 	return "%d:%05.2f" % [int(seconds) / 60, fmod(seconds, 60.0)]
+
+
+## Plain-words reason for a failed request, e.g. "can't connect (result 2, code 0)".
+func _describe(result: int, code: int) -> String:
+	var words := {
+		HTTPRequest.RESULT_CANT_CONNECT: "can't connect",
+		HTTPRequest.RESULT_CANT_RESOLVE: "can't find the server",
+		HTTPRequest.RESULT_CONNECTION_ERROR: "connection error",
+		HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR: "secure connection failed",
+		HTTPRequest.RESULT_NO_RESPONSE: "no response",
+		HTTPRequest.RESULT_TIMEOUT: "timed out",
+		HTTPRequest.RESULT_REQUEST_FAILED: "request failed",
+	}
+	var what: String = words.get(result, "server said no" if result == HTTPRequest.RESULT_SUCCESS else "error")
+	return "%s (result %d, code %d)" % [what, result, code]
 
 
 func _new_request() -> HTTPRequest:
@@ -66,15 +87,20 @@ func _headers() -> PackedStringArray:
 func _on_fetch_done(result: int, code: int, _headers_in: PackedStringArray, body: PackedByteArray, request: HTTPRequest) -> void:
 	request.queue_free()
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+		last_error = _describe(result, code)
 		scores_failed.emit()
 		return
 	var data = JSON.parse_string(body.get_string_from_utf8())
 	if data is Array:
 		scores_loaded.emit(data)
 	else:
+		last_error = "unexpected reply"
 		scores_failed.emit()
 
 
 func _on_submit_done(result: int, code: int, _headers_in: PackedStringArray, _body: PackedByteArray, request: HTTPRequest) -> void:
 	request.queue_free()
-	score_sent.emit(result == HTTPRequest.RESULT_SUCCESS and code >= 200 and code < 300)
+	var ok := result == HTTPRequest.RESULT_SUCCESS and code >= 200 and code < 300
+	if not ok:
+		last_error = _describe(result, code)
+	score_sent.emit(ok)
