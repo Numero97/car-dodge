@@ -26,7 +26,7 @@ const HIT_HALF_WIDTH := 1.3      # how close side-to-side (units) counts as touc
 
 # --- Hearts, repairs ----------------------------------------------------------
 const HEARTS := 5                # hearts at the start (and after a repair)
-const REPAIR_TIME := 5.0         # seconds stopped for repairs when hearts hit zero
+const REPAIR_TIME := 2.0         # seconds stopped for repairs when hearts hit zero
 
 # --- Pickups (heart, fireball turbo, shield bubble) -------------------------------
 const PICKUP_SPACING := 300.0    # units between pickups
