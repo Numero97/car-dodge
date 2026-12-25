@@ -448,7 +448,7 @@ func _update_pickups() -> void:
 
 func _show_toast(text: String, mystery := false) -> void:
 	_toast.text = text
-	# Small and low so it never hides the road. Mystery results are a bit bigger and gold.
+	# Small, and just above the car (a thumb swiping low would hide it lower down). Mystery results are a bit bigger and gold.
 	var look := LabelSettings.new()
 	look.font_size = 40 if mystery else 28
 	look.font_color = Color(1.0, 0.85, 0.2) if mystery else Color.WHITE
