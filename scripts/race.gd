@@ -594,9 +594,44 @@ func _spawn_pickups() -> void:
 			kind = Pickup.Kind.HEART
 		var p := Pickup.new()
 		add_child(p)
-		p.setup(_track, d, rng.randi() % Settings.LANES, kind)
+		var lane := rng.randi() % Settings.LANES
+		var spot := _clear_spot_for_pickup(d, lane)
+		p.setup(_track, spot.x, int(spot.y), kind)
 		_pickups.append(p)
 		d += Settings.PICKUP_SPACING
+
+
+## Where, roughly, the player will meet this obstacle. Parked ones are where they start;
+## moving ones are met earlier or later depending on how fast they go.
+func _meeting_distance(t: Car) -> float:
+	var average_speed := (Settings.TOP_SPEED_START + Settings.TOP_SPEED) / 2.0
+	var v: float = t.get_meta("speed", 0.0)
+	return float(t.get_meta("start_distance")) * average_speed / maxf(average_speed - v, 5.0)
+
+
+## Keep every pickup fair: no obstacle in the pickup's lane just before or after it
+## (you couldn't grab it and still dodge). Try other lanes, then slide it down the road.
+## Returns (distance, lane).
+func _clear_spot_for_pickup(d: float, lane: int) -> Vector2:
+	var meets: Array = []
+	for t in _traffic:
+		meets.append([_meeting_distance(t), int(t.get_meta("start_lane"))])
+	for shift in 8:
+		var dist := d + shift * 20.0
+		var order: Array[int] = [lane]
+		for i in Settings.LANES:
+			if i != lane:
+				order.append(i)
+		for l in order:
+			var free := true
+			for m in meets:
+				var gap: float = m[0] - dist
+				if m[1] == l and gap > -12.0 and gap < 55.0:
+					free = false
+					break
+			if free:
+				return Vector2(dist, l)
+	return Vector2(d, lane)
 
 
 ## A row of heart pictures under the info text.

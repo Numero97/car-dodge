@@ -24,7 +24,7 @@ static func make(kind: int, rng: RandomNumberGenerator) -> Node3D:
 	match kind:
 		TrafficDriver.Kind.TRUCK:
 			n = sandcastle()
-			n.set_meta("popup_scale", 1.6)   # stands still, so show it sooner
+			n.set_meta("popup_scale", 2.0)   # stands still, so show it sooner
 		TrafficDriver.Kind.BRAKER:
 			n = golf_cart(_pick(rng))
 			speed = 28.0
@@ -74,15 +74,16 @@ static func umbrella(canopy: Color, towel: Color) -> Node3D:
 
 static func sandcastle() -> Node3D:
 	var n := Node3D.new()
-	_box(n, Vector3(3.0, 0.9, 2.2), SAND, Vector3(0, 0.45, 0))
-	_box(n, Vector3(1.3, 1.9, 1.3), SAND.darkened(0.08), Vector3(0, 1.2, 0))
+	var castle := Color(0.95, 0.62, 0.3)   # warm orange so it stands out on the brown road
+	_box(n, Vector3(3.0, 0.9, 2.2), castle, Vector3(0, 0.45, 0))
+	_box(n, Vector3(1.3, 1.9, 1.3), castle.darkened(0.08), Vector3(0, 1.2, 0))
 	for x in [-1.3, 1.3]:
 		for z in [-0.9, 0.9]:
-			_cyl(n, 0.4, 0.4, 1.7, SAND, Vector3(x, 1.15, z), 8)
-			_cyl(n, 0.0, 0.5, 0.6, SAND.darkened(0.1), Vector3(x, 2.25, z), 8)
-	_cyl(n, 0.03, 0.03, 1.1, Color(0.9, 0.9, 0.9), Vector3(0, 2.7, 0), 5)
-	_box(n, Vector3(0.6, 0.35, 0.04), Color(1.0, 0.3, 0.3), Vector3(0.3, 3.05, 0))
-	n.scale = Vector3.ONE * 0.7   # small
+			_cyl(n, 0.4, 0.4, 1.7, castle, Vector3(x, 1.15, z), 8)
+			_cyl(n, 0.0, 0.5, 0.6, Color(0.9, 0.25, 0.25), Vector3(x, 2.25, z), 8)   # red roofs
+	_cyl(n, 0.04, 0.04, 2.0, Color(0.95, 0.95, 0.95), Vector3(0, 3.1, 0), 5)
+	_box(n, Vector3(1.1, 0.7, 0.06), Color(1.0, 0.1, 0.5), Vector3(0.55, 3.8, 0))   # big pink flag
+	n.scale = Vector3.ONE * 0.9
 	return n
 
 
