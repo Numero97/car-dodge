@@ -10,6 +10,7 @@ const IMPACT := preload("res://assets/audio/impact.ogg")
 var car: Car   # the car whose speed drives the engine pitch
 
 var _engine := AudioStreamPlayer.new()
+var _music := AudioStreamPlayer.new()
 var _pool: Array[AudioStreamPlayer] = []
 var _sounds := {}
 
@@ -25,6 +26,9 @@ func _ready() -> void:
 		add_child(p)
 		_pool.append(p)
 
+	_music.stream = _make_music()
+	_music.volume_db = Settings.MUSIC_VOLUME_DB
+	add_child(_music)
 	_sounds["impact"] = IMPACT
 	_sounds["heart"] = _tone(600.0, 950.0, 0.30, 0.5)
 	_sounds["turbo"] = _tone(200.0, 1000.0, 0.55, 0.45, 0.35)
@@ -43,6 +47,13 @@ func _ready() -> void:
 ## Start the engine hum (call once the player has pressed something to start).
 func start_engine() -> void:
 	_engine.play()
+	if not _music.playing:
+		_music.play()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
+		_music.stream_paused = not _music.stream_paused
 
 
 func play(sound: String, volume_db := 0.0) -> void:
@@ -63,6 +74,60 @@ func _process(delta: float) -> void:
 	var fraction := clampf(car.speed / Settings.TOP_SPEED, 0.0, 1.4)
 	_engine.pitch_scale = lerpf(_engine.pitch_scale, 0.6 + fraction * 1.8, delta * 4.0)
 	_engine.volume_db = lerpf(_engine.volume_db, -22.0 + fraction * 12.0, delta * 4.0)
+
+
+## A bouncy, sunny beach tune that loops: bass, a plucky arpeggio and a shaker.
+## Four chords (C, A minor, F, G), two bars each, made from simple waves in code.
+func _make_music() -> AudioStreamWAV:
+	var rate := 16000
+	var bpm := 124.0
+	var beat := 60.0 / bpm
+	var beats := 32
+	var count := int(rate * beat * beats)
+	var buf := PackedFloat32Array()
+	buf.resize(count)
+	# [bass note, chord notes] as semitones above C3 (MIDI-like numbers relative to A4 = 69)
+	var chords := [[48, [60, 64, 67, 72]], [45, [57, 60, 64, 69]], [41, [57, 60, 65, 69]], [43, [59, 62, 67, 71]]]
+	for b in beats:
+		var chord: Array = chords[(b / 8) % 4]
+		var t0 := int(rate * beat * b)
+		var len := int(rate * beat)
+		# bass on every beat (octave jump on the off-beats)
+		var bass_note: int = chord[0] + (12 if b % 2 == 1 else 0)
+		_add_note(buf, t0, len, bass_note - 12, 0.30, 0.0, rate, 5.0)
+		# arpeggio: two plucks per beat
+		for h in 2:
+			var note: int = chord[1][(b * 2 + h) % 4]
+			var off := int(rate * beat * h * 0.5)
+			_add_note(buf, t0 + off, int(len * 0.5), note, 0.16, 0.5, rate, 9.0)
+		# shaker on the off-beat
+		var sh := t0 + int(len * 0.5)
+		for i in int(rate * 0.04):
+			var j := sh + i
+			if j < count:
+				buf[j] += randf_range(-1.0, 1.0) * 0.05 * (1.0 - float(i) / (rate * 0.04))
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	for i in count:
+		data.encode_s16(i * 2, int(clampf(buf[i], -1.0, 1.0) * 32767.0))
+	var wav := _wav(data, rate)
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = count
+	return wav
+
+
+## Add one plucked note into the buffer. square_mix: 0 = smooth, 1 = buzzy.
+func _add_note(buf: PackedFloat32Array, start: int, length: int, note: int, vol: float, square_mix: float, rate: int, decay: float) -> void:
+	var hz := 440.0 * pow(2.0, (note - 69) / 12.0)
+	for i in length:
+		var j := start + i
+		if j >= buf.size():
+			return
+		var t := float(i) / rate
+		var ph := TAU * hz * t
+		var wave := sin(ph) * (1.0 - square_mix) + signf(sin(ph)) * square_mix * 0.6
+		buf[j] += wave * vol * exp(-t * decay) * minf(t * 300.0, 1.0)
 
 
 ## Seagull: a rough, warbling cry that drops in pitch.

@@ -93,6 +93,8 @@ const CAMERA_BACK_EXTRA := 4.0   # extra distance behind at top speed
 const CAMERA_LOOK_AHEAD := 30.0  # how far down the road the camera looks
 const CAMERA_FOV := 70.0         # field of view in degrees when stopped
 const CAMERA_FOV_EXTRA := 12.0   # extra degrees at top speed (feels faster)
+const CAMERA_TURBO_FOV := 14.0      # extra degrees while turbo is on (zoom-out rush)
+const MUSIC_VOLUME_DB := -17.0   # background music loudness (press M to turn it off)
 const CAMERA_LATERAL_FOLLOW := 0.5 # 0 = camera stays mid-road, 1 = camera follows car sideways
 
 # --- Leaderboard (online, stored in Supabase) -----------------------------------

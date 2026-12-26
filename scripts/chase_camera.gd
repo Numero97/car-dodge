@@ -4,11 +4,13 @@ extends Camera3D
 ## The faster the car goes, the further back it sits and the wider it sees.
 
 var target: Car   # the car to follow (set by race.gd)
+var _kick := 0.0   # 0..1, eases in while turbo is on
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if target == null or target.track == null:
 		return
+	_kick = move_toward(_kick, 1.0 if target.turbo_time_left > 0.0 else 0.0, delta * 3.0)
 	var speed_fraction := clampf(target.speed / Settings.TOP_SPEED, 0.0, 1.4)
 
 	# Follow the car's distance, but only part of the way sideways.
@@ -23,4 +25,4 @@ func _process(_delta: float) -> void:
 		target.distance + Settings.CAMERA_LOOK_AHEAD,
 		target.lateral * Settings.CAMERA_LATERAL_FOLLOW)
 	look_at(look_spot.origin + Vector3(0.0, 1.0, 0.0), Vector3.UP)
-	fov = Settings.CAMERA_FOV + Settings.CAMERA_FOV_EXTRA * speed_fraction
+	fov = Settings.CAMERA_FOV + Settings.CAMERA_FOV_EXTRA * speed_fraction + Settings.CAMERA_TURBO_FOV * _kick

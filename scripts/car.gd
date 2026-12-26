@@ -21,6 +21,8 @@ var shield_time_left := 0.0 # seconds of shield remaining
 var spin_time_left := 0.0   # seconds of spinning out remaining
 var _bubble: MeshInstance3D   # the blue bubble, made the first time a shield is picked up
 
+var _smoke: CPUParticles3D    # tyre smoke (player's car only)
+var _flame: CPUParticles3D    # turbo flames (player's car only)
 var _accelerate := true
 var _brake := false
 
@@ -29,6 +31,53 @@ var _brake := false
 
 func _ready() -> void:
 	reset()
+
+
+## Give this car tyre smoke and turbo flames (only the player's car needs them).
+func enable_effects() -> void:
+	_smoke = _make_puffs(Color(0.9, 0.9, 0.9, 0.7), 0.4, 0.8, Vector3(0, 0.4, 1.6), 1.2)
+	_flame = _make_puffs(Color(1.0, 0.55, 0.1, 0.95), 0.28, 0.22, Vector3(0, 0.7, 2.0), 9.0)
+	_flame.color_ramp = _fade(Color(1.0, 0.95, 0.4), Color(1.0, 0.2, 0.0, 0.0))
+	_flame.amount = 24
+	_flame.initial_velocity_min = 8.0
+	_flame.initial_velocity_max = 12.0
+	_smoke.color_ramp = _fade(Color(0.95, 0.95, 0.95, 0.8), Color(0.8, 0.8, 0.8, 0.0))
+
+
+func _make_puffs(color: Color, size: float, life: float, at: Vector3, push: float) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.emitting = false
+	p.amount = 18
+	p.lifetime = life
+	p.local_coords = false          # the puffs stay in the world as the car drives on
+	p.direction = Vector3(0, 0.2, 1)
+	p.spread = 25.0
+	p.initial_velocity_min = push * 0.5
+	p.initial_velocity_max = push
+	p.gravity = Vector3(0, 0.6, 0)
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.3
+	var m := SphereMesh.new()
+	m.radius = size
+	m.height = size * 2.0
+	m.radial_segments = 6
+	m.rings = 3
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.material = mat
+	p.mesh = m
+	p.position = at
+	add_child(p)
+	return p
+
+
+func _fade(from: Color, to: Color) -> Gradient:
+	var g := Gradient.new()
+	g.colors = PackedColorArray([from, to])
+	g.offsets = PackedFloat32Array([0.0, 1.0])
+	return g
 
 
 ## Put the car anywhere on the road (used for traffic).
@@ -147,6 +196,11 @@ func _process(delta: float) -> void:
 	if spin_time_left > 0.0:   # three full turns over the spin-out
 		_model.rotation.y += (1.0 - spin_time_left / Settings.SPIN_OUT_TIME) * TAU * 3.0
 	_model.visible = safe_time_left <= 0.0 or int(safe_time_left * 12.0) % 2 == 0
+	if _smoke != null:
+		# Smoke when sliding between lanes, braking hard, or straight after a hit.
+		_smoke.emitting = (absf(target - lateral) > 0.15 and speed > 8.0) \
+				or (_brake and speed > 8.0) or (safe_time_left > Settings.SAFE_TIME - 0.5)
+		_flame.emitting = turbo_time_left > 0.0 and not locked
 
 
 func _update_speed(delta: float) -> void:

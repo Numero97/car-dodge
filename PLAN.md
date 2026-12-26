@@ -65,11 +65,12 @@ Run `--headless --import` after adding a new script with a `class_name`. Commit 
 6. Florida beach theme, joke signs
 7. Second track (Beach Cafe Super Loop), track select screen, per-track leaderboards
 8. Polish pass: sky and clouds, bigger start arch, crab, seagull and golf-cart sounds, more local signs
+9. Turbo zoom and flames, tyre smoke, looping beach music (press M to mute), results card with a saved personal best per track
 
 ## Next
 
 - **Test with friends and phones.** Check real frame rate, a full online room on the cafe track, and whether the difficulty feels right (tune in `settings.gd` and `tracks.gd`).
-- **More polish:** music, tyre smoke and turbo effects, a nicer finish screen.
+- **More polish:** a music on/off button for phones, and any sound or effect that feels off in testing.
 - **South Tampa Night Life track** (once the cafe track feels good): neon city at night, new obstacles, new theme.
 
 ## Later ideas (not planned yet)

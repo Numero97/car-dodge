@@ -56,6 +56,7 @@ var _online: OnlineSession               # set when playing an online room
 var _remote: RemoteField
 var _countdown := 0.0                    # seconds of 3-2-1 left before an online race starts
 var _state_timer := 0.0
+var _finish_card: PanelContainer           # the results card after a solo finish
 var _end_panel: Control                  # buttons shown after the finish
 var _again_button: Button
 var _leave_button: Button
@@ -79,11 +80,13 @@ func _ready() -> void:
 	_lap_length = _track.total_length
 	_race_length = Settings.LAPS * _lap_length
 	_camera.target = _car
+	_car.enable_effects()
 	_input.car = _car
 	_input.restart_requested.connect(_on_restart_request)
 	_input.tapped.connect(_on_tap)
 	_make_top_right_label()
 	_make_end_panel()
+	_make_finish_card()
 	var touch_hud := TouchHud.new()
 	touch_hud.input = _input
 	$HUD.add_child(touch_hud)
@@ -186,6 +189,7 @@ func _restart() -> void:
 	_toast.text = ""
 	_finished = false
 	_message.text = ""
+	_finish_card.visible = false
 
 
 func _process(delta: float) -> void:
@@ -259,12 +263,10 @@ func _finish() -> void:
 	_audio.play("finish")
 	_finished = true
 	_car.locked = true
-	var laps_text := ""
-	for i in _lap_times.size():
-		laps_text += "Lap %d  %.1f s\n" % [i + 1, _lap_times[i]]
-	_message.text = "FINISHED!\nTotal %.1f s   Hits %d\n\n%s\nPress R, Enter or Start (or tap) to go again" % [_time, _hits, laps_text]
 	if _online != null:
 		_message.text = ""   # _update_online_results fills it in as others finish
+	else:
+		_show_finish_card()
 	if _board.is_configured():
 		_offer_score()
 
@@ -681,6 +683,71 @@ func _make_end_panel() -> void:
 	box.add_child(_wait_label)
 	_again_button = _end_button(box, "RACE AGAIN", _on_again)
 	_leave_button = _end_button(box, "MENU", _on_leave)
+
+
+## The results card: total time, personal best, hits and each lap (best lap in gold).
+func _make_finish_card() -> void:
+	_finish_card = PanelContainer.new()
+	_finish_card.visible = false
+	_finish_card.anchor_left = 0.5
+	_finish_card.anchor_right = 0.5
+	_finish_card.offset_left = -230.0
+	_finish_card.offset_right = 230.0
+	_finish_card.offset_top = 90.0
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.03, 0.06, 0.16, 0.86)
+	style.set_corner_radius_all(18)
+	style.set_content_margin_all(22)
+	style.border_color = Color(1.0, 0.85, 0.2)
+	style.set_border_width_all(3)
+	_finish_card.add_theme_stylebox_override("panel", style)
+	$HUD.add_child(_finish_card)
+
+
+func _show_finish_card() -> void:
+	for c in _finish_card.get_children():
+		c.queue_free()
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	_finish_card.add_child(box)
+	_card_label(box, "FINISHED!", 54, Color(1.0, 0.85, 0.2))
+	_card_label(box, Leaderboard.format_time(_time), 44, Color.WHITE)
+	var best := _personal_best()
+	if best < 0.0 or _time < best:
+		_card_label(box, "NEW PERSONAL BEST!", 28, Color(0.4, 1.0, 0.5))
+		_save_personal_best(_time)
+	else:
+		_card_label(box, "Your best: " + Leaderboard.format_time(best), 24, Color(0.75, 0.85, 1.0))
+	var fastest: float = _lap_times.min() if not _lap_times.is_empty() else -1.0
+	for i in _lap_times.size():
+		var gold: bool = is_equal_approx(_lap_times[i], fastest)
+		_card_label(box, "Lap %d    %s%s" % [i + 1, Leaderboard.format_time(_lap_times[i]), "   fastest" if gold else ""],
+				26, Color(1.0, 0.85, 0.2) if gold else Color.WHITE)
+	_card_label(box, "Hits: %d" % _hits, 24, Color(0.75, 0.85, 1.0))
+	_finish_card.visible = true
+
+
+func _card_label(parent: Control, text: String, size: int, color: Color) -> void:
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	parent.add_child(l)
+
+
+func _personal_best() -> float:
+	var cfg := ConfigFile.new()
+	if cfg.load("user://best.cfg") != OK:
+		return -1.0
+	return cfg.get_value("best", Tracks.current().id, -1.0)
+
+
+func _save_personal_best(seconds: float) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load("user://best.cfg")
+	cfg.set_value("best", Tracks.current().id, seconds)
+	cfg.save("user://best.cfg")
 
 
 func _end_button(parent: Control, text: String, on_press: Callable) -> Button:
