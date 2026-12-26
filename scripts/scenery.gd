@@ -492,8 +492,15 @@ func _add_sign(t: Transform3D, side: float, text: String, color: Color) -> void:
 	_part(root, Vector3(10.5, 4.8, 0.3), color, Vector3(0, 4.6, 0))
 	var label := Label3D.new()
 	label.text = text
-	label.font_size = 130
 	label.pixel_size = 0.0115
+	# Shrink the letters until every line fits on the board.
+	var lines := text.split("\n")
+	var longest := 1
+	for line in lines:
+		longest = maxi(longest, line.length())
+	var by_height := 4.5 / (lines.size() * 1.15 * label.pixel_size)
+	var by_width := 9.6 / (longest * 0.68 * label.pixel_size)
+	label.font_size = int(minf(130.0, minf(by_height, by_width)))
 	label.outline_size = 18
 	label.modulate = Color(1, 1, 1)
 	label.outline_modulate = Color(0.1, 0.1, 0.15)
