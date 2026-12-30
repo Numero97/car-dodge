@@ -524,6 +524,7 @@ func _spawn_traffic() -> void:
 	var last_row := (_race_length - 100.0) / factor   # later rows are never reached
 	var d := Settings.FIRST_OBSTACLE_AT
 	var previous_open := -1   # the open lane of the last two-car row, or -1
+	var last_air_row := -1000.0
 	while d < last_row:
 		var progress := clampf(d * factor / _race_length, 0.0, 1.0)
 		var blocked: Array[int] = []
@@ -542,6 +543,15 @@ func _spawn_traffic() -> void:
 		else:
 			blocked.append(rng.randi() % Settings.LANES)
 			previous_open = -1
+		var def := Tracks.current()
+		if def.air_gap > 0.0 and def.in_flight(fposmod(d, _lap_length), 10.0):
+			# In the air: one obstacle at a time, well spaced, so each one is easy to read.
+			if d - last_air_row < def.air_gap:
+				blocked.clear()
+			else:
+				last_air_row = d
+				if blocked.size() > 1:
+					blocked = [blocked[rng.randi() % blocked.size()]]
 		var gap_min := lerpf(Settings.GAP_MIN_START, Settings.GAP_MIN_END, progress) * gap_scale
 		var stagger := minf(lerpf(Settings.STAGGER_START, Settings.STAGGER_END, progress), gap_min / 2.0)
 		for lane in blocked:

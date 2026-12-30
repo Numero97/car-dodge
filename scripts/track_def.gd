@@ -22,6 +22,7 @@ var jump_start := -1.0
 var jump_ramp := 90.0          # length of each ramp
 var jump_air := 400.0          # length of the flight between the ramps
 var jump_ramp_height := 9.0    # how high the ramps reach (the flight then arcs higher)
+var air_gap := 0.0             # least distance between rows of flying obstacles (0 = no limit)
 # Speed of each kind of obstacle on this track (units per second).
 # Kinds missing here use Settings.TRAFFIC_SPEED.
 var obstacle_speed := {}

@@ -166,10 +166,10 @@ static func air(rng: RandomNumberGenerator) -> Node3D:
 		n = cloud()
 	elif roll < 0.5:
 		n = BeachProps.seagull()
-		n.scale = Vector3.ONE * 2.3
+		n.scale = Vector3.ONE * 1.3   # about one lane wide
 		n.set_meta("voice", "gull")
 	elif roll < 0.62:
-		n = airplane(Color(1.0, 0.8, 0.15) if rng.randf() < 0.5 else Color(0.2, 0.6, 0.95), true)
+		n = airplane(Color(1.0, 0.8, 0.15) if rng.randf() < 0.5 else Color(0.2, 0.6, 0.95), true, 2.4)
 	elif roll < 0.76:
 		n = hot_air_balloon()
 	elif roll < 0.9:
@@ -189,6 +189,7 @@ static func cloud() -> Node3D:
 	BeachProps._ball(n, 1.2, white, Vector3(1.2, 1.1, -0.2), Vector3(1.1, 0.8, 1.0))
 	BeachProps._ball(n, 1.0, white, Vector3(0.2, 2.1, 0.0))
 	BeachProps._ball(n, 1.4, grey, Vector3(0, 0.6, 0), Vector3(1.5, 0.5, 1.1))   # darker underside
+	n.scale = Vector3.ONE * 0.5   # no wider than one lane, so it's clear which lane it blocks
 	return n
 
 
@@ -203,27 +204,27 @@ static func cannonball() -> Node3D:
 
 static func jolly_roger() -> Node3D:
 	var n := Node3D.new()
-	BeachProps._cyl(n, 0.07, 0.07, 6.0, Color(0.85, 0.85, 0.85), Vector3(0, 3.0, 0), 5)
-	BeachProps._box(n, Vector3(3.0, 2.0, 0.08), BLACK, Vector3(1.55, 4.9, 0))
-	BeachProps._ball(n, 0.42, Color.WHITE, Vector3(1.55, 5.1, -0.06))
-	BeachProps._box(n, Vector3(1.4, 0.16, 0.06), Color.WHITE, Vector3(1.55, 4.5, -0.06), Vector3(0, 0, 0.5))
-	BeachProps._box(n, Vector3(1.4, 0.16, 0.06), Color.WHITE, Vector3(1.55, 4.5, -0.06), Vector3(0, 0, -0.5))
+	BeachProps._cyl(n, 0.07, 0.07, 6.0, Color(0.85, 0.85, 0.85), Vector3(-0.8, 3.0, 0), 5)
+	BeachProps._box(n, Vector3(1.6, 1.6, 0.08), BLACK, Vector3(0.0, 5.0, 0))
+	BeachProps._ball(n, 0.32, Color.WHITE, Vector3(0.0, 5.2, -0.06))
+	BeachProps._box(n, Vector3(1.0, 0.13, 0.06), Color.WHITE, Vector3(0.0, 4.7, -0.06), Vector3(0, 0, 0.5))
+	BeachProps._box(n, Vector3(1.0, 0.13, 0.06), Color.WHITE, Vector3(0.0, 4.7, -0.06), Vector3(0, 0, -0.5))
 	n.position.y = 0.2
 	return n
 
 
 ## A little propeller plane. The player's car turns into one while it flies.
 ## `towing` adds a banner trailing behind (for the planes that just hang in the sky).
-static func airplane(body: Color, towing := false) -> Node3D:
+static func airplane(body: Color, towing := false, span := 3.2) -> Node3D:
 	var n := Node3D.new()
 	BeachProps._cyl(n, 0.5, 0.5, 3.4, body, Vector3(0, 0.9, 0), 10, Vector3(PI / 2.0, 0, 0))        # body
 	BeachProps._cyl(n, 0.08, 0.5, 0.9, body.darkened(0.15), Vector3(0, 0.9, -2.1), 10, Vector3(-PI / 2.0, 0, 0))   # nose
 	BeachProps._ball(n, 0.42, Color(0.6, 0.85, 1.0), Vector3(0, 1.4, -0.3), Vector3(1.0, 0.8, 1.7))   # cockpit
-	BeachProps._box(n, Vector3(5.2, 0.14, 1.4), Color.WHITE, Vector3(0, 0.95, 0.0))                  # wings
+	BeachProps._box(n, Vector3(span, 0.14, 1.4), Color.WHITE, Vector3(0, 0.95, 0.0))                  # wings
 	for s in [-1.0, 1.0]:
-		BeachProps._box(n, Vector3(0.7, 0.16, 1.42), body, Vector3(s * 2.3, 0.95, 0.0))              # coloured wing tips
+		BeachProps._box(n, Vector3(0.5, 0.16, 1.42), body, Vector3(s * (span / 2.0 - 0.25), 0.95, 0.0))   # coloured wing tips
 	BeachProps._box(n, Vector3(0.12, 1.2, 1.0), body, Vector3(0, 1.6, 1.55))                         # tail fin
-	BeachProps._box(n, Vector3(2.2, 0.1, 0.7), Color.WHITE, Vector3(0, 1.0, 1.6))                    # tail wings
+	BeachProps._box(n, Vector3(minf(2.2, span * 0.6), 0.1, 0.7), Color.WHITE, Vector3(0, 1.0, 1.6))   # tail wings
 	var prop := Node3D.new()
 	prop.name = "Prop"
 	prop.position = Vector3(0, 0.9, -2.6)
@@ -245,6 +246,7 @@ static func hot_air_balloon() -> Node3D:
 	BeachProps._box(n, Vector3(1.4, 1.0, 1.4), WOOD, Vector3(0, 1.0, 0))
 	for x in [-0.6, 0.6]:
 		BeachProps._cyl(n, 0.03, 0.03, 3.0, Color(0.3, 0.3, 0.3), Vector3(x, 2.8, 0), 4)
+	n.scale = Vector3.ONE * 0.6
 	return n
 
 

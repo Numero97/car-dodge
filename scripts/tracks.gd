@@ -78,6 +78,7 @@ static func _make_all() -> void:
 	bay.jump_ramp = 100.0
 	bay.jump_air = 700.0
 	bay.jump_ramp_height = 6.0
+	bay.air_gap = 75.0   # flying obstacles: one at a time, at least this far apart
 	bay.obstacle_speed = {
 		TrafficDriver.Kind.NORMAL: 6.0,    # joggers, pirates and dogs
 		TrafficDriver.Kind.TRUCK: 0.0,     # treasure chests stay put
