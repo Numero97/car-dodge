@@ -3,7 +3,7 @@ extends RefCounted
 ## Things for the Bay Shore Bash track, built from simple shapes in code:
 ## waterfront obstacles (joggers, pirates, cyclists, scooters, dogs, parade floats,
 ## treasure chests), flying obstacles for the jump (clouds, gulls, broken masts,
-## cannonballs, pirate flags) and the pirate ship sailing under the jump.
+## cannonballs) and the pirate ship sailing under the jump.
 ## Every model faces -Z (down the road). The node carries metadata:
 ##   "speed", "voice", "popup_scale"  (same as BeachProps)
 
@@ -162,20 +162,18 @@ static func parade_float() -> Node3D:
 static func air(rng: RandomNumberGenerator) -> Node3D:
 	var roll := rng.randf()
 	var n: Node3D
-	if roll < 0.28:
+	if roll < 0.27:
 		n = cloud()
-	elif roll < 0.5:
+	elif roll < 0.52:
 		n = BeachProps.seagull()
-		n.scale = Vector3.ONE * 1.3   # about one lane wide
+		n.scale = Vector3.ONE * 1.05   # each one fits inside a single lane
 		n.set_meta("voice", "gull")
-	elif roll < 0.62:
-		n = airplane(Color(1.0, 0.8, 0.15) if rng.randf() < 0.5 else Color(0.2, 0.6, 0.95), true, 2.4)
-	elif roll < 0.76:
+	elif roll < 0.77:
+		n = airplane(Color(1.0, 0.8, 0.15) if rng.randf() < 0.5 else Color(0.2, 0.6, 0.95), true, 1.9)
+	elif roll < 0.92:
 		n = hot_air_balloon()
-	elif roll < 0.9:
-		n = cannonball()
 	else:
-		n = jolly_roger()
+		n = cannonball()
 	n.position.y = 0.0
 	return n
 
@@ -189,7 +187,7 @@ static func cloud() -> Node3D:
 	BeachProps._ball(n, 1.2, white, Vector3(1.2, 1.1, -0.2), Vector3(1.1, 0.8, 1.0))
 	BeachProps._ball(n, 1.0, white, Vector3(0.2, 2.1, 0.0))
 	BeachProps._ball(n, 1.4, grey, Vector3(0, 0.6, 0), Vector3(1.5, 0.5, 1.1))   # darker underside
-	n.scale = Vector3.ONE * 0.5   # no wider than one lane, so it's clear which lane it blocks
+	n.scale = Vector3.ONE * 0.4   # well inside one lane, so it's clear which lane it blocks
 	return n
 
 
@@ -199,17 +197,7 @@ static func cannonball() -> Node3D:
 	BeachProps._ball(n, 0.28, Color(1.0, 0.5, 0.1), Vector3(0, 2.7, 0))   # the spark
 	for i in 3:   # smoke trail behind it
 		BeachProps._ball(n, 0.9 - i * 0.2, Color(0.7, 0.7, 0.72), Vector3(0, 1.4, 1.6 + i * 1.1))
-	return n
-
-
-static func jolly_roger() -> Node3D:
-	var n := Node3D.new()
-	BeachProps._cyl(n, 0.07, 0.07, 6.0, Color(0.85, 0.85, 0.85), Vector3(-0.8, 3.0, 0), 5)
-	BeachProps._box(n, Vector3(1.6, 1.6, 0.08), BLACK, Vector3(0.0, 5.0, 0))
-	BeachProps._ball(n, 0.32, Color.WHITE, Vector3(0.0, 5.2, -0.06))
-	BeachProps._box(n, Vector3(1.0, 0.13, 0.06), Color.WHITE, Vector3(0.0, 4.7, -0.06), Vector3(0, 0, 0.5))
-	BeachProps._box(n, Vector3(1.0, 0.13, 0.06), Color.WHITE, Vector3(0.0, 4.7, -0.06), Vector3(0, 0, -0.5))
-	n.position.y = 0.2
+	n.scale = Vector3.ONE * 0.85
 	return n
 
 
@@ -246,7 +234,7 @@ static func hot_air_balloon() -> Node3D:
 	BeachProps._box(n, Vector3(1.4, 1.0, 1.4), WOOD, Vector3(0, 1.0, 0))
 	for x in [-0.6, 0.6]:
 		BeachProps._cyl(n, 0.03, 0.03, 3.0, Color(0.3, 0.3, 0.3), Vector3(x, 2.8, 0), 4)
-	n.scale = Vector3.ONE * 0.6
+	n.scale = Vector3.ONE * 0.5
 	return n
 
 

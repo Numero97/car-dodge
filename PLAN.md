@@ -23,7 +23,7 @@ A three-lane dodge racer where speed is the risk: the faster you go, the less ti
 | --- | --- | --- | --- |
 | Holmes Beach Raceway | Loop | Florida beach: palms, hotels, joke road signs, Anna Maria Island welcome | Cars, trucks and vans |
 | Beach Cafe Super Loop | Figure 8 (crosses itself, no crash between legs) | The beach cafe: tiki huts, cafe building, crossing signs | Moving golf carts, people, crabs and seagulls, plus small standing sandcastles that show up sooner |
-| Bay Shore Bash | Long rounded loop with a big jump | Tampa waterfront: balustrade, condos, skyline, Gasparilla pirate ship | Joggers, pirates, cyclists, scooters, dogs, parade floats, treasure chests; in the air: clouds, gulls, airplanes, hot air balloons, cannonballs, pirate flags |
+| Bay Shore Bash | Long rounded loop with a big jump | Tampa waterfront: balustrade, condos, skyline, Gasparilla pirate ship | Joggers, pirates, cyclists, scooters, dogs, parade floats, treasure chests; in the air: clouds, gulls, airplanes, hot air balloons, cannonballs |
 
 Adding a track means adding one entry in `tracks.gd` (name, shape, theme, seed, spacing, speeds) and, for a new look, a new theme in `scenery.gd`. The track select screen and leaderboards pick it up on their own.
 
