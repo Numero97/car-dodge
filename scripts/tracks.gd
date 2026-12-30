@@ -72,7 +72,7 @@ static func _make_all() -> void:
 	bay.look = TrackDef.Look.BAYSHORE
 	bay.lap_length = 3000.0
 	bay.seed = 70707
-	bay.gap_scale = 1.1
+	bay.gap_scale = 1.5
 	bay.road_color = Color(0.22, 0.22, 0.26)
 	bay.jump_start = 900.0   # the ramp is at the end of the first straight; the flight then sweeps round the whole far corner
 	bay.jump_ramp = 100.0

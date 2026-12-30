@@ -521,6 +521,8 @@ func _spawn_traffic() -> void:
 	# A row that starts at distance d meets the player roughly at d * factor.
 	var average_speed := (Settings.TOP_SPEED_START + Settings.TOP_SPEED) / 2.0
 	var factor := average_speed / (average_speed - Tracks.current().speed_for(TrafficDriver.Kind.NORMAL))
+	if Tracks.current().look == TrackDef.Look.BAYSHORE:
+		factor = 1.0   # rows are laid out where you will MEET them (see _start_for_meeting)
 	var last_row := (_race_length - 100.0) / factor   # later rows are never reached
 	var d := Settings.FIRST_OBSTACLE_AT
 	var previous_open := -1   # the open lane of the last two-car row, or -1
@@ -578,6 +580,7 @@ func _pick_kind(rng: RandomNumberGenerator, progress: float, single: bool) -> Tr
 
 func _add_traffic_car(start_distance: float, lane: int, kind: TrafficDriver.Kind, rng: RandomNumberGenerator) -> void:
 	var def := Tracks.current()
+	var meet_at := start_distance   # where the player will meet this obstacle (Bay Shore lays rows out this way)
 	var lap_pos := fposmod(start_distance, _lap_length)
 	var in_air: bool = def.has_jump() and def.in_flight(lap_pos, 10.0)
 	if def.has_jump() and not in_air and def.in_jump_zone(lap_pos):
@@ -602,12 +605,14 @@ func _add_traffic_car(start_distance: float, lane: int, kind: TrafficDriver.Kind
 		t.set_meta("voice", prop.get_meta("voice", ""))
 		t.set_meta("air", in_air)
 		t.set_meta("prop_node", prop.get_meta("prop_node", null))
+		start_distance = _start_for_meeting(meet_at, t.top_speed)   # a moving obstacle starts earlier so you still meet it on schedule
 	else:
 		var models: Array = MODELS[kind]
 		t.set_model(models[randi() % models.size()])
 	if kind == TrafficDriver.Kind.TRUCK and Tracks.current().look == TrackDef.Look.HOLMES:
 		t.extra_length = Settings.TRUCK_EXTRA_LENGTH
 	t.set_meta("start_distance", start_distance)
+	t.set_meta("meet", meet_at)
 	t.set_meta("start_lane", lane)
 	t.set_meta("kind", kind)
 	t.set_meta("speed", t.top_speed)
@@ -644,9 +649,25 @@ func _spawn_pickups() -> void:
 		d += Settings.PICKUP_SPACING
 
 
+## Where an obstacle moving at `speed` must start so that a player driving the usual
+## speed-up (TOP_SPEED_START to TOP_SPEED over the race) reaches it at distance `meet`.
+func _start_for_meeting(meet: float, speed: float) -> float:
+	if speed <= 0.0:
+		return meet
+	var a := Settings.TOP_SPEED_START
+	var b := Settings.TOP_SPEED
+	var time := meet / a
+	if absf(b - a) > 0.01:
+		var at_meet := lerpf(a, b, clampf(meet / _race_length, 0.0, 1.0))
+		time = _race_length / (b - a) * log(at_meet / a)   # time to drive `meet` while speeding up
+	return maxf(meet - speed * time, 0.0)
+
+
 ## Where, roughly, the player will meet this obstacle. Parked ones are where they start;
 ## moving ones are met earlier or later depending on how fast they go.
 func _meeting_distance(t: Car) -> float:
+	if t.has_meta("meet"):
+		return t.get_meta("meet")
 	var average_speed := (Settings.TOP_SPEED_START + Settings.TOP_SPEED) / 2.0
 	var v: float = t.get_meta("speed", 0.0)
 	return float(t.get_meta("start_distance")) * average_speed / maxf(average_speed - v, 5.0)
