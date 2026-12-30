@@ -80,6 +80,7 @@ func _ready() -> void:
 	_lap_length = _track.total_length
 	_race_length = Settings.LAPS * _lap_length
 	_camera.target = _car
+	_car.set_node_model(F1Car.make(F1Car.TEAM_COLORS[0]))
 	_car.enable_effects()
 	_car.morphed.connect(_on_morphed)
 	_input.car = _car

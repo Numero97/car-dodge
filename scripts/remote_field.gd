@@ -49,7 +49,7 @@ func _make_entry(slot: int, p: Dictionary) -> Dictionary:
 	car.track = track
 	add_child(car)
 	car.set_process(false)   # we place it ourselves
-	car.set_model(MODELS[slot % MODELS.size()])
+	car.set_node_model(F1Car.make(F1Car.TEAM_COLORS[slot % F1Car.TEAM_COLORS.size()]))
 	var label := Label3D.new()
 	label.text = p["name"]
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED

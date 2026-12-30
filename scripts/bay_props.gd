@@ -170,8 +170,12 @@ static func air(rng: RandomNumberGenerator) -> Node3D:
 		n.set_meta("voice", "gull")
 	elif roll < 0.77:
 		n = airplane(Color(1.0, 0.8, 0.15) if rng.randf() < 0.5 else Color(0.2, 0.6, 0.95), true, 1.9)
-	elif roll < 0.92:
+	elif roll < 0.87:
 		n = hot_air_balloon()
+	elif roll < 0.94:
+		n = parachutist(rng)
+	elif roll < 0.98:
+		n = blimp()
 	else:
 		n = cannonball()
 	n.position.y = 0.0
@@ -198,6 +202,33 @@ static func cannonball() -> Node3D:
 	for i in 3:   # smoke trail behind it
 		BeachProps._ball(n, 0.9 - i * 0.2, Color(0.7, 0.7, 0.72), Vector3(0, 1.4, 1.6 + i * 1.1))
 	n.scale = Vector3.ONE * 0.85
+	return n
+
+
+## Someone floating down under a striped parachute.
+static func parachutist(rng: RandomNumberGenerator) -> Node3D:
+	var n := Node3D.new()
+	var col: Color = BeachProps.BRIGHTS[rng.randi() % BeachProps.BRIGHTS.size()]
+	BeachProps._ball(n, 1.0, col, Vector3(0, 3.6, 0), Vector3(1.0, 0.55, 1.0))
+	BeachProps._ball(n, 0.55, Color.WHITE, Vector3(0, 3.7, 0), Vector3(1.05, 0.5, 0.6))
+	for x in [-0.7, 0.7]:
+		BeachProps._cyl(n, 0.015, 0.015, 2.0, Color(0.2, 0.2, 0.2), Vector3(x * 0.5, 2.4, 0), 4, Vector3(0, 0, -x * 0.5))
+	BeachProps._box(n, Vector3(0.4, 0.6, 0.25), col.darkened(0.2), Vector3(0, 1.3, 0))
+	BeachProps._ball(n, 0.2, BeachProps.SKINS[rng.randi() % BeachProps.SKINS.size()], Vector3(0, 1.8, 0))
+	BeachProps._box(n, Vector3(0.12, 0.6, 0.15), Color(0.15, 0.15, 0.3), Vector3(-0.12, 0.7, 0))
+	BeachProps._box(n, Vector3(0.12, 0.6, 0.15), Color(0.15, 0.15, 0.3), Vector3(0.12, 0.7, 0))
+	return n
+
+
+## A small round blimp (kept narrow enough for one lane).
+static func blimp() -> Node3D:
+	var n := Node3D.new()
+	BeachProps._ball(n, 1.0, Color(0.85, 0.85, 0.9), Vector3(0, 1.6, 0), Vector3(0.95, 0.9, 2.2))
+	BeachProps._box(n, Vector3(0.1, 1.0, 0.8), Color(0.9, 0.2, 0.2), Vector3(0, 1.8, 1.9))
+	BeachProps._box(n, Vector3(1.6, 0.08, 0.7), Color(0.9, 0.2, 0.2), Vector3(0, 1.6, 1.9))
+	BeachProps._box(n, Vector3(0.4, 0.3, 0.9), Color(0.25, 0.25, 0.3), Vector3(0, 0.5, -0.2))
+	BeachProps._box(n, Vector3(1.6, 0.25, 1.2), Color(0.9, 0.2, 0.2), Vector3(0, 1.6, -0.2))
+	n.scale = Vector3.ONE * 0.95
 	return n
 
 
