@@ -5,6 +5,8 @@ extends Node3D
 ## player's input, later an AI or a network message) calls the command
 ## functions below: steer(), set_accelerate(), set_brake().
 
+signal morphed(flying: bool)   # the player's car became (or stopped being) an airplane
+
 var track: Track           # the road this car drives on (set by race.gd)
 var distance := 0.0        # how far along the road (units)
 var lane := 1              # the lane we are heading for: 0 = left ... LANES-1 = right
@@ -23,6 +25,10 @@ var _bubble: MeshInstance3D   # the blue bubble, made the first time a shield is
 
 var _smoke: CPUParticles3D    # tyre smoke (player's car only)
 var _flame: CPUParticles3D    # turbo flames (player's car only)
+var _plane: Node3D           # the airplane the car turns into over the water
+var _flying := false
+var _morph_puff := 0.0
+var _morph_enabled := false
 var _accelerate := true
 var _brake := false
 
@@ -35,6 +41,7 @@ func _ready() -> void:
 
 ## Give this car tyre smoke and turbo flames (only the player's car needs them).
 func enable_effects() -> void:
+	_morph_enabled = Tracks.current().has_jump()
 	_smoke = _make_puffs(Color(0.9, 0.9, 0.9, 0.7), 0.4, 0.8, Vector3(0, 0.4, 1.6), 1.2)
 	_flame = _make_puffs(Color(1.0, 0.55, 0.1, 0.95), 0.28, 0.22, Vector3(0, 0.7, 2.0), 9.0)
 	_flame.color_ramp = _fade(Color(1.0, 0.95, 0.4), Color(1.0, 0.2, 0.0, 0.0))
@@ -106,8 +113,40 @@ func set_model(scene: PackedScene) -> void:
 	_model.add_child(body)
 
 
+## Over the water the car turns into an airplane: it banks into lane changes
+## and the propeller spins. On landing it turns back into a car.
+func _update_morph(delta: float, target: float) -> void:
+	if not _morph_enabled or track == null:
+		return
+	var up := Tracks.current().in_flight(fposmod(distance, track.total_length))
+	if up != _flying:
+		_set_flying(up)
+		morphed.emit(up)
+	_morph_puff = maxf(_morph_puff - delta, 0.0)
+	if _flying and _plane != null:
+		var bank := clampf((target - lateral) * -0.3, -0.5, 0.5)
+		_plane.rotation.z = lerpf(_plane.rotation.z, bank, minf(delta * 8.0, 1.0))
+		var prop: Node3D = _plane.find_child("Prop", true, false)
+		if prop != null:
+			prop.rotation.z += delta * 50.0
+
+
+func _set_flying(on: bool) -> void:
+	_flying = on
+	_morph_puff = 0.45
+	if on and _plane == null:
+		_plane = BayProps.airplane(Color(0.95, 0.35, 0.25))
+		_plane.scale = Vector3.ONE * 1.1
+		_model.add_child(_plane)
+	for child in _model.get_children():
+		child.visible = (child == _plane) == on
+
+
 ## Put the car back at the start line, stopped, in the middle lane.
 func reset() -> void:
+	if _flying:
+		_set_flying(false)
+	_morph_puff = 0.0
 	distance = 0.0
 	lane = Settings.LANES / 2
 	speed = 0.0
@@ -193,13 +232,14 @@ func _process(delta: float) -> void:
 	# Little visual touches: turn the nose toward where we're sliding, and
 	# blink while safe after a hit.
 	_model.rotation.y = -clampf((target - lateral) * 0.12, -0.3, 0.3)
+	_update_morph(delta, target)
 	if spin_time_left > 0.0:   # three full turns over the spin-out
 		_model.rotation.y += (1.0 - spin_time_left / Settings.SPIN_OUT_TIME) * TAU * 3.0
 	_model.visible = safe_time_left <= 0.0 or int(safe_time_left * 12.0) % 2 == 0
 	if _smoke != null:
 		# Smoke when sliding between lanes, braking hard, or straight after a hit.
-		_smoke.emitting = (absf(target - lateral) > 0.15 and speed > 8.0) \
-				or (_brake and speed > 8.0) or (safe_time_left > Settings.SAFE_TIME - 0.5)
+		_smoke.emitting = (absf(target - lateral) > 0.15 and speed > 8.0 and not _flying) \
+				or (_brake and speed > 8.0) or (safe_time_left > Settings.SAFE_TIME - 0.5) or _morph_puff > 0.0
 		_flame.emitting = turbo_time_left > 0.0 and not locked
 
 

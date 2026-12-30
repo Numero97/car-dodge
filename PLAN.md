@@ -23,7 +23,7 @@ A three-lane dodge racer where speed is the risk: the faster you go, the less ti
 | --- | --- | --- | --- |
 | Holmes Beach Raceway | Loop | Florida beach: palms, hotels, joke road signs, Anna Maria Island welcome | Cars, trucks and vans |
 | Beach Cafe Super Loop | Figure 8 (crosses itself, no crash between legs) | The beach cafe: tiki huts, cafe building, crossing signs | Moving golf carts, people, crabs and seagulls, plus small standing sandcastles that show up sooner |
-| Bay Shore Bash | Long rounded loop with a big jump | Tampa waterfront: balustrade, condos, skyline, Gasparilla pirate ship | Joggers, pirates, cyclists, scooters, dogs, parade floats, treasure chests; in the air: clouds, gulls, broken masts, cannonballs, pirate flags |
+| Bay Shore Bash | Long rounded loop with a big jump | Tampa waterfront: balustrade, condos, skyline, Gasparilla pirate ship | Joggers, pirates, cyclists, scooters, dogs, parade floats, treasure chests; in the air: clouds, gulls, airplanes, hot air balloons, cannonballs, pirate flags |
 
 Adding a track means adding one entry in `tracks.gd` (name, shape, theme, seed, spacing, speeds) and, for a new look, a new theme in `scenery.gd`. The track select screen and leaderboards pick it up on their own.
 
@@ -68,7 +68,7 @@ Run `--headless --import` after adding a new script with a `class_name`. Commit 
 8. Polish pass: sky and clouds, bigger start arch, crab, seagull and golf-cart sounds, more local signs
 9. Turbo zoom and flames, tyre smoke, looping beach music (press M to mute), results card with a saved personal best per track
 
-10. Bay Shore Bash: ramp, flight over the bay with cloud lane lines and flying obstacles, pirate ship underneath
+10. Bay Shore Bash: ramp, a long flight over the bay and round the far corner (your car turns into an airplane) with cloud lane lines and flying obstacles, pirate ship underneath
 
 ## Next
 

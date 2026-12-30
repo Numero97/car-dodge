@@ -81,6 +81,7 @@ func _ready() -> void:
 	_race_length = Settings.LAPS * _lap_length
 	_camera.target = _car
 	_car.enable_effects()
+	_car.morphed.connect(_on_morphed)
 	_input.car = _car
 	_input.restart_requested.connect(_on_restart_request)
 	_input.tapped.connect(_on_tap)
@@ -317,6 +318,9 @@ func _update_traffic() -> void:
 				continue
 			if t.get_meta("air", false):   # flying things bob up and down a little
 				t.get_node("Model").position.y = sin(_time * 1.8 + float(t.get_meta("start_distance")) * 0.37) * 0.7
+				var spinner: Node3D = t.get_meta("prop_node", null)
+				if spinner != null:
+					spinner.rotation.z = _time * 45.0
 		# Traffic pops up when close enough, and vanishes once well behind
 		# or past the end of the road.
 		t.visible = ahead < Settings.POPUP_DISTANCE * t.get_meta("popup_scale", 1.0) and ahead > -15.0
@@ -456,6 +460,12 @@ func _update_pickups() -> void:
 				_open_mystery_box()
 
 
+## The car turns into an airplane for the jump, and back again.
+func _on_morphed(flying: bool) -> void:
+	_show_toast("AIRPLANE MODE!" if flying else "TOUCHDOWN!", true)
+	_audio.play("turbo" if flying else "good")
+
+
 func _show_toast(text: String, mystery := false) -> void:
 	_toast.text = text
 	# Small, and just above the car (a thumb swiping low would hide it lower down). Mystery results are a bit bigger and gold.
@@ -581,6 +591,7 @@ func _add_traffic_car(start_distance: float, lane: int, kind: TrafficDriver.Kind
 		t.set_meta("popup_scale", prop.get_meta("popup_scale", 1.0))
 		t.set_meta("voice", prop.get_meta("voice", ""))
 		t.set_meta("air", in_air)
+		t.set_meta("prop_node", prop.get_meta("prop_node", null))
 	else:
 		var models: Array = MODELS[kind]
 		t.set_model(models[randi() % models.size()])

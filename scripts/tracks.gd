@@ -74,10 +74,10 @@ static func _make_all() -> void:
 	bay.seed = 70707
 	bay.gap_scale = 1.1
 	bay.road_color = Color(0.22, 0.22, 0.26)
-	bay.jump_start = 470.0   # sits on the first long straight (the road is straight from about 375 to 1180)
-	bay.jump_ramp = 80.0
-	bay.jump_air = 360.0
-	bay.jump_ramp_height = 8.0
+	bay.jump_start = 900.0   # the ramp is at the end of the first straight; the flight then sweeps round the whole far corner
+	bay.jump_ramp = 100.0
+	bay.jump_air = 700.0
+	bay.jump_ramp_height = 6.0
 	bay.obstacle_speed = {
 		TrafficDriver.Kind.NORMAL: 6.0,    # joggers, pirates and dogs
 		TrafficDriver.Kind.TRUCK: 0.0,     # treasure chests stay put

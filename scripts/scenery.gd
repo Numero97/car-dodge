@@ -646,9 +646,9 @@ func _process(delta: float) -> void:
 		# The pirate ship sails a slow circle in the cove, passing under the jump.
 		_age += delta
 		var a := _age * 0.075
-		var local := Vector3(cos(a) * 62.0, 0.0, sin(a) * 40.0)
+		var local := Vector3(cos(a) * 95.0, 0.0, sin(a) * 70.0)
 		_ship.position = _ship_spot + _ship_basis * local
-		var heading := _ship_basis * Vector3(-sin(a) * 62.0, 0.0, cos(a) * 40.0)
+		var heading := _ship_basis * Vector3(-sin(a) * 95.0, 0.0, cos(a) * 70.0)
 		_ship.rotation.y = atan2(-heading.x, -heading.z)
 		_ship.position.y = -0.1 + sin(_age * 1.3) * 0.25
 		_ship.rotation.z = sin(_age * 0.9) * 0.03
