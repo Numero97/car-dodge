@@ -23,6 +23,7 @@ A three-lane dodge racer where speed is the risk: the faster you go, the less ti
 | --- | --- | --- | --- |
 | Holmes Beach Raceway | Loop | Florida beach: palms, hotels, joke road signs, Anna Maria Island welcome | Cars, trucks and vans |
 | Beach Cafe Super Loop | Figure 8 (crosses itself, no crash between legs) | The beach cafe: tiki huts, cafe building, crossing signs | Moving golf carts, people, crabs and seagulls, plus small standing sandcastles that show up sooner |
+| Bay Shore Bash | Long rounded loop with a big jump | Tampa waterfront: balustrade, condos, skyline, Gasparilla pirate ship | Joggers, pirates, cyclists, scooters, dogs, parade floats, treasure chests; in the air: clouds, gulls, broken masts, cannonballs, pirate flags |
 
 Adding a track means adding one entry in `tracks.gd` (name, shape, theme, seed, spacing, speeds) and, for a new look, a new theme in `scenery.gd`. The track select screen and leaderboards pick it up on their own.
 
@@ -38,7 +39,7 @@ The driver is separate from the car. The car only hears "left", "right", "brake"
 | --- | --- |
 | `settings.gd` | Every tunable number: speeds, lanes, hearts, spawn odds, and so on. Change numbers here, not in the code. |
 | `tracks.gd`, `track_def.gd` | The list of tracks and each one's settings and shape. |
-| `track.gd`, `scenery.gd`, `beach_props.gd` | Builds the road, the beach scenery (sky, clouds, start arch, signs) and the obstacle models. |
+| `track.gd`, `scenery.gd`, `beach_props.gd`, `bay_props.gd` | Builds the road (including the ramps and the cloud lane lines in the air), the scenery (sky, clouds, start arch, signs, the Tampa waterfront and pirate ship) and the obstacle models. |
 | `car.gd`, `traffic_driver.gd`, `player_input.gd` | The car, the traffic that drives it, and the player's controls. |
 | `race.gd` | The race itself: countdown, laps, hits, pickups, sounds, finish, online hookup. |
 | `start_screen.gd`, `track_select.gd` | Title menu (SINGLE PLAYER, MULTIPLAYER, LEADERBOARD) and the track cards. |
@@ -67,11 +68,14 @@ Run `--headless --import` after adding a new script with a `class_name`. Commit 
 8. Polish pass: sky and clouds, bigger start arch, crab, seagull and golf-cart sounds, more local signs
 9. Turbo zoom and flames, tyre smoke, looping beach music (press M to mute), results card with a saved personal best per track
 
+10. Bay Shore Bash: ramp, flight over the bay with cloud lane lines and flying obstacles, pirate ship underneath
+
 ## Next
 
 - **Test with friends and phones.** Check real frame rate, a full online room on the cafe track, and whether the difficulty feels right (tune in `settings.gd` and `tracks.gd`).
 - **More polish:** a music on/off button for phones, and any sound or effect that feels off in testing.
-- **South Tampa Night Life track** (once the cafe track feels good): neon city at night, new obstacles, new theme.
+- **Test the Bay Shore jump** with real players: ramp height and length, flight obstacle density, how it looks on phones.
+- **South Tampa Night Life track** as a possible fourth: neon city at night, new obstacles, new theme.
 
 ## Later ideas (not planned yet)
 

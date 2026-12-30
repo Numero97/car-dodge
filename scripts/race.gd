@@ -309,6 +309,14 @@ func _update_traffic() -> void:
 	for t in _traffic:
 		var ahead := t.distance - _car.distance   # how far in front of the player
 		_maybe_call_out(t, ahead)
+		var def := Tracks.current()
+		if def.has_jump():
+			var lap_pos := fposmod(t.distance, _lap_length)
+			if not t.get_meta("air", false) and def.in_jump_zone(lap_pos):
+				t.visible = false   # a walker that wandered onto the ramp or into the air: out of the picture
+				continue
+			if t.get_meta("air", false):   # flying things bob up and down a little
+				t.get_node("Model").position.y = sin(_time * 1.8 + float(t.get_meta("start_distance")) * 0.37) * 0.7
 		# Traffic pops up when close enough, and vanishes once well behind
 		# or past the end of the road.
 		t.visible = ahead < Settings.POPUP_DISTANCE * t.get_meta("popup_scale", 1.0) and ahead > -15.0
@@ -549,6 +557,13 @@ func _pick_kind(rng: RandomNumberGenerator, progress: float, single: bool) -> Tr
 
 
 func _add_traffic_car(start_distance: float, lane: int, kind: TrafficDriver.Kind, rng: RandomNumberGenerator) -> void:
+	var def := Tracks.current()
+	var lap_pos := fposmod(start_distance, _lap_length)
+	var in_air: bool = def.has_jump() and def.in_flight(lap_pos, 10.0)
+	if def.has_jump() and not in_air and def.in_jump_zone(lap_pos):
+		return   # keep the run-up and both ramps clear
+	if in_air:
+		kind = TrafficDriver.Kind.NORMAL   # flying things just hang there (no swerving or braking)
 	var t: Car = CAR_SCENE.instantiate()
 	add_child(t)
 	t.track = _track
@@ -559,10 +574,17 @@ func _add_traffic_car(start_distance: float, lane: int, kind: TrafficDriver.Kind
 		t.top_speed = prop.get_meta("speed")
 		t.set_meta("popup_scale", prop.get_meta("popup_scale", 1.0))
 		t.set_meta("voice", prop.get_meta("voice", ""))
+	elif def.look == TrackDef.Look.BAYSHORE:
+		var prop := BayProps.make(kind, rng, in_air)
+		t.set_node_model(prop)
+		t.top_speed = prop.get_meta("speed")
+		t.set_meta("popup_scale", prop.get_meta("popup_scale", 1.0))
+		t.set_meta("voice", prop.get_meta("voice", ""))
+		t.set_meta("air", in_air)
 	else:
 		var models: Array = MODELS[kind]
 		t.set_model(models[randi() % models.size()])
-	if kind == TrafficDriver.Kind.TRUCK and Tracks.current().look != TrackDef.Look.CAFE:
+	if kind == TrafficDriver.Kind.TRUCK and Tracks.current().look == TrackDef.Look.HOLMES:
 		t.extra_length = Settings.TRUCK_EXTRA_LENGTH
 	t.set_meta("start_distance", start_distance)
 	t.set_meta("start_lane", lane)

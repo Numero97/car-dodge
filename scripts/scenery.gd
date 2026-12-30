@@ -26,11 +26,21 @@ const CAFE_SIGNS := [
 	"MIND THE\nCRABS", "SEAGULLS HAVE\nRIGHT OF WAY", "LIVE MUSIC\nTONIGHT", "SUNSET AT\nTHE CAFE",
 	"KEY LIME PIE\nSOLD OUT", "FLIP FLOPS\nREQUIRED", "ANNA MARIA\nISLAND", "FREE TROLLEY\nSTOPS HERE", "MANATEE\nCROSSING", "SUNSET\nTAKES 20 MIN",
 ]
+const BAY_SIGNS := [
+	"BAY SHORE BLVD\nLONGEST SIDEWALK", "ARRR YOU\nREADY?", "GASPARILLA\nINVASION!", "CUBAN\nSANDWICH",
+	"GO BOLTS!", "WATCH FOR\nJOGGERS", "MIND THE\nGATORS", "BEADS\nFOR SALE",
+	"DON'T FEED\nTHE PIRATES", "SUNSET\nPARKING", "SWEET TEA\n2 FOR $3", "WALK THE\nPLANK?",
+]
 const SAND := Color(0.66, 0.57, 0.38)
 
 var track: Track
 var _def: TrackDef
 var _cafe := false
+var _bay := false
+var _ship: Node3D             # the pirate ship under the jump
+var _ship_spot := Vector3.ZERO
+var _ship_basis := Basis.IDENTITY
+var _age := 0.0
 var _sand := SAND
 var _crossing: Array[float] = []   # figure 8: the two distances where the road crosses itself
 var _lobes: Array[Dictionary] = []  # figure 8: {center, radii} of the two loops
@@ -49,10 +59,15 @@ func build(t: Track) -> void:
 	track = t
 	_def = Tracks.current()
 	_cafe = _def.look == TrackDef.Look.CAFE
+	_bay = _def.look == TrackDef.Look.BAYSHORE
 	_sand = Color(0.68, 0.58, 0.40) if _cafe else SAND
 	_rng.seed = _def.seed + 7
 	_road_half = ((Settings.LANES - 1) * Settings.LANE_WIDTH + Settings.LANE_WIDTH) / 2.0 + Settings.ROAD_MARGIN
 	_measure()
+	if _bay:
+		_build_bay()
+		track.add_child(self)
+		return
 	if _cafe:
 		_t_palm = 0.28
 		_t_umbrella = 0.6
@@ -74,7 +89,7 @@ func _measure() -> void:
 	var high := Vector3(-INF, 0, -INF)
 	var d := 0.0
 	while d < track.total_length:
-		var p := track.place_transform(d, 0.0).origin
+		var p := track.ground_transform(d, 0.0).origin
 		_samples.append(p)
 		low = Vector3(minf(low.x, p.x), 0, minf(low.z, p.z))
 		high = Vector3(maxf(high.x, p.x), 0, maxf(high.z, p.z))
@@ -107,8 +122,8 @@ func _clear(pos: Vector3, gap: float) -> bool:
 
 ## +1 or -1: which side of the road at `d` faces away from the middle of the loop.
 func _outer_side(d: float) -> float:
-	var right := track.place_transform(d, 60.0).origin
-	var left := track.place_transform(d, -60.0).origin
+	var right := track.ground_transform(d, 60.0).origin
+	var left := track.ground_transform(d, -60.0).origin
 	return 1.0 if right.distance_to(_center) > left.distance_to(_center) else -1.0
 
 
@@ -279,7 +294,7 @@ func _build_roadside() -> void:
 		for side in [-1.0, 1.0]:
 			var roll := _rng.randf()
 			var lateral: float = side * (_road_half + _rng.randf_range(4.0, 16.0))
-			var t := track.place_transform(d + _rng.randf_range(-3.0, 3.0), lateral)
+			var t := track.ground_transform(d + _rng.randf_range(-3.0, 3.0), lateral)
 			t.origin.y = -0.15
 			if not _clear(t.origin, _road_half + 3.0):
 				continue
@@ -420,10 +435,10 @@ func _build_buildings() -> void:
 		var side := _outer_side(d)
 		var kind := _rng.randi() % 3
 		var shape: Vector3 = shapes[kind]
-		var t := track.place_transform(d, side * (_road_half + _rng.randf_range(70.0, 110.0)))
+		var t := track.ground_transform(d, side * (_road_half + _rng.randf_range(70.0, 110.0)))
 		t.origin.y = -0.15 + shape.y / 2.0
 		if _clear(t.origin, _road_half + 45.0):
-			t.basis = Basis(Vector3.UP, track.place_transform(d, 0.0).basis.get_euler().y + _rng.randf_range(-0.2, 0.2))
+			t.basis = Basis(Vector3.UP, track.ground_transform(d, 0.0).basis.get_euler().y + _rng.randf_range(-0.2, 0.2))
 			spots[kind].append(t)
 			colors[kind].append(PASTELS[_rng.randi() % PASTELS.size()])
 		d += _rng.randf_range(35.0, 70.0)
@@ -444,7 +459,7 @@ func _build_buildings() -> void:
 	d = 60.0
 	var tent: PackedScene = load(KIT + "tent.glb")
 	while d < track.total_length:
-		var t := track.place_transform(d, _outer_side(d) * (_road_half + 22.0))
+		var t := track.ground_transform(d, _outer_side(d) * (_road_half + 22.0))
 		if _clear(t.origin, _road_half + 12.0):
 			var n: Node3D = tent.instantiate()
 			n.transform = Transform3D(Basis(Vector3.UP, _rng.randf() * TAU) * Basis.from_scale(Vector3.ONE * 7.0), t.origin + Vector3(0, -0.15, 0))
@@ -463,17 +478,17 @@ func _window_texture() -> ImageTexture:
 
 
 func _build_signs() -> void:
-	var signs: Array = CAFE_SIGNS if _cafe else SIGNS
+	var signs: Array = BAY_SIGNS if _bay else (CAFE_SIGNS if _cafe else SIGNS)
 	for crossing_d in _crossing:   # warn drivers before the crossing
-		var ct := track.place_transform(crossing_d - 75.0, _road_half + 7.0)
+		var ct := track.ground_transform(crossing_d - 75.0, _road_half + 7.0)
 		if _clear(ct.origin, _road_half + 5.0):
 			_add_sign(ct, 1.0, "CAUTION\nCROSSING", Color(0.95, 0.75, 0.1))
 	var d := 140.0
 	var i := 0
 	while d < track.total_length - 60.0:
 		var side := _outer_side(d)
-		var t := track.place_transform(d, side * (_road_half + 7.0))
-		if _clear(t.origin, _road_half + 5.0):
+		var t := track.ground_transform(d, side * (_road_half + 7.0))
+		if _clear(t.origin, _road_half + 5.0) and not _in_gap(d, 30.0):
 			_add_sign(t, side, signs[i % signs.size()], BRIGHTS[i % BRIGHTS.size()])
 			i += 1
 		d += 190.0
@@ -526,12 +541,12 @@ func _build_start_area() -> void:
 	var side := _outer_side(0.0)
 	for i in 2:
 		var flag: Node3D = load(KIT + "flagCheckers.glb").instantiate()
-		var ft := track.place_transform(6.0 + i * 8.0, side * (_road_half + 2.0))
+		var ft := track.ground_transform(6.0 + i * 8.0, side * (_road_half + 2.0))
 		flag.transform = Transform3D(ft.basis * Basis.from_scale(Vector3.ONE * 5.0), ft.origin)
 		add_child(flag)
 	for i in 3:   # grandstands for the crowd
 		var stand: Node3D = load(KIT + "grandStandCovered.glb").instantiate()
-		var st := track.place_transform(-30.0 + i * 18.0, side * (_road_half + 26.0))
+		var st := track.ground_transform(-30.0 + i * 18.0, side * (_road_half + 26.0))
 		var face := -st.basis.x * side
 		stand.transform = Transform3D(Basis.looking_at(-face, Vector3.UP) * Basis.from_scale(Vector3.ONE * 10.0),
 				st.origin + Vector3(0, -0.15, 0))
@@ -583,7 +598,7 @@ func _build_arch() -> void:
 		flag.rotation.z = PI
 		flag.position = Vector3(x, tall - 3.8 - 0.1 * sin(i * 0.9), 0)
 		arch.add_child(flag)
-	var t := track.place_transform(0.0, 0.0)
+	var t := track.ground_transform(0.0, 0.0)
 	arch.transform = Transform3D(t.basis, t.origin)
 	add_child(arch)
 
@@ -627,6 +642,16 @@ func _process(delta: float) -> void:
 	var sky := get_node_or_null("Clouds")
 	if sky != null:
 		sky.rotate_y(delta * 0.004)   # a very slow drift
+	if _ship != null:
+		# The pirate ship sails a slow circle in the cove, passing under the jump.
+		_age += delta
+		var a := _age * 0.075
+		var local := Vector3(cos(a) * 62.0, 0.0, sin(a) * 40.0)
+		_ship.position = _ship_spot + _ship_basis * local
+		var heading := _ship_basis * Vector3(-sin(a) * 62.0, 0.0, cos(a) * 40.0)
+		_ship.rotation.y = atan2(-heading.x, -heading.z)
+		_ship.position.y = -0.1 + sin(_age * 1.3) * 0.25
+		_ship.rotation.z = sin(_age * 0.9) * 0.03
 
 
 # --- Helpers -------------------------------------------------------------------
@@ -657,3 +682,191 @@ func _multi(mesh: Mesh, transforms: Array[Transform3D], colors: Array[Color] = [
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = mm
 	add_child(node)
+
+
+# --- Bay Shore Bash -----------------------------------------------------------------
+
+## Is `d` (distance along the lap) inside the cove, where the road flies over water?
+func _in_gap(d: float, extra := 0.0) -> bool:
+	return _def.has_jump() and d > _def.jump_start + 30.0 - extra and d < _def.jump_end() - 30.0 + extra
+
+
+## The waterfront: a ribbon of park land along the road with the bay all around it,
+## a balustrade and palms along the water, condos on the park side, a skyline across the
+## water, sailboats, and a cove with a pirate ship where the road flies over the water.
+func _build_bay() -> void:
+	_slab(Vector3(40000.0, 0.1, 40000.0), Color(0.05, 0.42, 0.6), -0.45)
+	var inner: Array[Transform3D] = []
+	var outer: Array[Transform3D] = []
+	var walk: Array[Transform3D] = []
+	var posts: Array[Transform3D] = []
+	var rails: Array[Transform3D] = []
+	var d := 0.0
+	while d < track.total_length:
+		if not _in_gap(d, 12.0):
+			var side := _outer_side(d)
+			inner.append(_lowered(track.ground_transform(d + 6.0, -side * (_road_half + 95.0)), -0.35))
+			outer.append(_lowered(track.ground_transform(d + 6.0, side * (_road_half + 20.0)), -0.35))
+			walk.append(_lowered(track.ground_transform(d + 6.0, side * (_road_half + 3.0)), -0.03))
+		d += 12.0
+	_multi(_slab_mesh(Vector3(190.0, 0.5, 22.0), Color(0.3, 0.52, 0.26)), inner)
+	_multi(_slab_mesh(Vector3(40.0, 0.5, 22.0), Color(0.3, 0.52, 0.26)), outer)
+	_multi(_slab_mesh(Vector3(6.0, 0.12, 22.0), Color(0.86, 0.84, 0.78)), walk)
+	# The famous white balustrade along the water.
+	d = 0.0
+	while d < track.total_length:
+		if not _in_gap(d, 30.0):
+			var side := _outer_side(d)
+			var t := track.ground_transform(d, side * (_road_half + 5.8))
+			t.origin.y = 0.55
+			posts.append(t)
+			var r := track.ground_transform(d + 1.6, side * (_road_half + 5.8))
+			r.origin.y = 0.95
+			rails.append(r)
+		d += 3.2
+	_multi(_slab_mesh(Vector3(0.45, 1.1, 0.45), Color.WHITE), posts)
+	_multi(_slab_mesh(Vector3(0.2, 0.2, 3.3), Color.WHITE), rails)
+	_build_bay_trees()
+	_build_bay_condos()
+	_build_skyline()
+	_build_sailboats()
+	_build_cove()
+	_build_signs()
+	_build_start_area()
+	_build_clouds()
+
+
+func _lowered(t: Transform3D, y: float) -> Transform3D:
+	t.origin.y = y
+	return t
+
+
+func _slab_mesh(size: Vector3, color: Color) -> BoxMesh:
+	var box := BoxMesh.new()
+	box.size = size
+	box.material = _material(color)
+	return box
+
+
+func _build_bay_trees() -> void:
+	var palms: Array[Transform3D] = []
+	var d := 8.0
+	while d < track.total_length:
+		if not _in_gap(d, 25.0):
+			var side := _outer_side(d)
+			# Palms along the water side, a loose scatter in the park on the other.
+			var t := track.ground_transform(d, side * (_road_half + 9.0))
+			var k := _rng.randf_range(0.9, 1.3)
+			t.origin.y = -0.1
+			t.basis = Basis(Vector3.UP, _rng.randf() * TAU) * Basis.from_scale(Vector3(k, k, k))
+			palms.append(t)
+			if _rng.randf() < 0.55:
+				var p := track.ground_transform(d, -side * (_road_half + _rng.randf_range(8.0, 30.0)))
+				var k2 := _rng.randf_range(0.8, 1.4)
+				p.origin.y = -0.1
+				p.basis = Basis(Vector3.UP, _rng.randf() * TAU) * Basis.from_scale(Vector3(k2, k2, k2))
+				palms.append(p)
+		d += 14.0
+	_add_palms(palms)
+
+
+func _tall_boxes(shapes: Array, spots: Array, colors: Array) -> void:
+	for k in shapes.size():
+		var box := BoxMesh.new()
+		box.size = shapes[k]
+		var m := _vertex_color_material()
+		m.albedo_texture = _window_texture()
+		m.uv1_scale = Vector3(shapes[k].x / 5.0, shapes[k].y / 4.0, 1.0)
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		box.material = m
+		var typed_spots: Array[Transform3D] = []
+		typed_spots.assign(spots[k])
+		var typed_colors: Array[Color] = []
+		typed_colors.assign(colors[k])
+		_multi(box, typed_spots, typed_colors)
+
+
+func _build_bay_condos() -> void:
+	var shapes := [Vector3(18, 36, 16), Vector3(16, 56, 16), Vector3(22, 76, 18)]
+	var spots: Array = [[], [], []]
+	var colors: Array = [[], [], []]
+	var tints := [Color(0.95, 0.95, 0.92), Color(1.0, 0.85, 0.7), Color(0.75, 0.9, 0.95),
+			Color(0.9, 0.8, 0.95), Color(0.98, 0.92, 0.7)]
+	var d := 20.0
+	while d < track.total_length:
+		var kind := _rng.randi() % 3
+		var shape: Vector3 = shapes[kind]
+		var side := _outer_side(d)
+		var t := track.ground_transform(d, -side * (_road_half + _rng.randf_range(55.0, 80.0)))
+		t.origin.y = -0.1 + shape.y / 2.0
+		if _clear(t.origin, _road_half + 45.0) and not _in_gap(d, 90.0):
+			t.basis = Basis(Vector3.UP, track.ground_transform(d, 0.0).basis.get_euler().y)
+			spots[kind].append(t)
+			colors[kind].append(tints[_rng.randi() % tints.size()])
+		d += _rng.randf_range(40.0, 75.0)
+	_tall_boxes(shapes, spots, colors)
+
+
+## Downtown Tampa across the water at one end of the loop.
+func _build_skyline() -> void:
+	var base := Vector3(_center.x - _half.x - 520.0, 0.0, _center.z)
+	var pad := MeshInstance3D.new()
+	var slab := BoxMesh.new()
+	slab.size = Vector3(380.0, 0.5, 300.0)
+	slab.material = _material(Color(0.6, 0.6, 0.62))
+	pad.mesh = slab
+	pad.position = base + Vector3(0, -0.35, 0)
+	add_child(pad)
+	var shapes := [Vector3(26, 90, 26), Vector3(30, 150, 30), Vector3(24, 210, 24), Vector3(34, 120, 28)]
+	var spots: Array = [[], [], [], []]
+	var colors: Array = [[], [], [], []]
+	var glass := [Color(0.65, 0.8, 0.92), Color(0.55, 0.7, 0.85), Color(0.8, 0.85, 0.9), Color(0.9, 0.75, 0.65)]
+	for i in 22:
+		var kind := _rng.randi() % 4
+		var shape: Vector3 = shapes[kind]
+		var t := Transform3D(Basis(Vector3.UP, _rng.randf() * 0.3),
+				base + Vector3(_rng.randf_range(-160.0, 160.0), shape.y / 2.0 - 0.1, _rng.randf_range(-120.0, 120.0)))
+		spots[kind].append(t)
+		colors[kind].append(glass[_rng.randi() % glass.size()])
+	_tall_boxes(shapes, spots, colors)
+
+
+func _build_sailboats() -> void:
+	for i in 9:
+		var a := _rng.randf() * TAU
+		var p := _center + Vector3(cos(a) * (_half.x + _rng.randf_range(120.0, 380.0)), 0.0,
+				sin(a) * (_half.y + _rng.randf_range(90.0, 260.0)))
+		if not _clear(p, 140.0) or p.x < _center.x - _half.x - 300.0:
+			continue
+		var boat := BayProps.sailboat()
+		boat.position = p + Vector3(0, -0.1, 0)
+		boat.rotation.y = _rng.randf() * TAU
+		boat.scale = Vector3.ONE * _rng.randf_range(1.2, 2.0)
+		add_child(boat)
+
+
+## The cove under the jump: a pirate ship sailing slow circles, and warning signs before it.
+func _build_cove() -> void:
+	var mid := _def.jump_start + _def.jump_ramp + _def.jump_air / 2.0
+	var t := track.ground_transform(mid, 0.0)
+	_ship_spot = t.origin
+	_ship_basis = Basis(Vector3.UP, t.basis.get_euler().y)
+	_ship = BayProps.pirate_ship()
+	add_child(_ship)
+	for off in [-190.0, -110.0]:
+		var side := _outer_side(_def.jump_start + off)
+		var st := track.ground_transform(_def.jump_start + off, side * (_road_half + 7.0))
+		_add_sign(st, side, "BIG JUMP\nAHEAD!" if off < -150.0 else "HOLD ON TO\nYOUR HATS!", Color(0.95, 0.45, 0.1))
+	# Warning lights along the ramp lip.
+	var lip := track.place_transform(_def.jump_start + _def.jump_ramp - 2.0, 0.0)
+	for s in [-1.0, 1.0]:
+		var lamp := _part(self, Vector3(0.6, 0.6, 0.6), Color(1.0, 0.3, 0.2),
+				lip.origin + lip.basis.x * s * (_road_half - 0.6) + Vector3(0, 1.0, 0))
+		lamp.material_override = _unshaded(Color(1.0, 0.25, 0.2))
+
+
+func _unshaded(color: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	return m

@@ -62,3 +62,26 @@ static func _make_all() -> void:
 		TrafficDriver.Kind.BRAKER: 28.0,   # golf carts that slam on the brakes
 	}
 	_all.append(cafe)
+
+	# Bay Shore Bash: a long waterfront boulevard with a huge jump over the bay.
+	var bay := TrackDef.new()
+	bay.id = "bay-shore-bash"
+	bay.title = "Bay Shore Bash"
+	bay.blurb = "Race the waterfront, then launch over the bay!"
+	bay.shape = TrackDef.Shape.BAYSHORE
+	bay.look = TrackDef.Look.BAYSHORE
+	bay.lap_length = 3000.0
+	bay.seed = 70707
+	bay.gap_scale = 1.1
+	bay.road_color = Color(0.22, 0.22, 0.26)
+	bay.jump_start = 470.0   # sits on the first long straight (the road is straight from about 375 to 1180)
+	bay.jump_ramp = 80.0
+	bay.jump_air = 360.0
+	bay.jump_ramp_height = 8.0
+	bay.obstacle_speed = {
+		TrafficDriver.Kind.NORMAL: 6.0,    # joggers, pirates and dogs
+		TrafficDriver.Kind.TRUCK: 0.0,     # treasure chests stay put
+		TrafficDriver.Kind.WEAVER: 9.0,    # scooters and dogs dart about
+		TrafficDriver.Kind.BRAKER: 14.0,   # parade floats that stop short
+	}
+	_all.append(bay)

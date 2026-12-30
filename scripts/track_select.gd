@@ -24,7 +24,7 @@ func _ready() -> void:
 	_label(box, "CHOOSE YOUR TRACK", 52)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 28)
+	row.add_theme_constant_override("separation", 22)
 	box.add_child(row)
 	var focus_card: Button
 	var cards: Array[Button] = []
@@ -67,7 +67,7 @@ func _back() -> void:
 
 func _card(def: TrackDef) -> Button:
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(380, 380)
+	b.custom_minimum_size = Vector2(360, 380)
 	b.pressed.connect(func() -> void:
 		chosen.emit(def)
 		queue_free())
@@ -119,6 +119,23 @@ func _draw_map(map: Control, def: TrackDef) -> void:
 		line.append(p * k + offset)
 	map.draw_polyline(line, Color(0, 0, 0, 0.7), 22.0, true)
 	map.draw_polyline(line, def.road_color.lightened(0.45), 14.0, true)
+	if def.has_jump():   # show where the jump is, in orange
+		var total := 0.0
+		var cumulative: Array[float] = [0.0]
+		for i in range(1, line.size()):
+			total += line[i].distance_to(line[i - 1])
+			cumulative.append(total)
+		var from_f := def.jump_start / def.lap_length
+		var to_f := def.jump_end() / def.lap_length
+		var piece := PackedVector2Array()
+		for i in line.size():
+			var fr := cumulative[i] / total
+			if fr >= from_f and fr <= to_f:
+				piece.append(line[i])
+		if piece.size() >= 2:
+			map.draw_polyline(piece, Color(1.0, 0.55, 0.1), 14.0, true)
+			var mid := piece[piece.size() / 2]
+			map.draw_string(ThemeDB.fallback_font, mid + Vector2(-26, 32), "JUMP!", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1.0, 0.7, 0.2))
 	map.draw_circle(line[0], 11.0, Color.WHITE)
 	map.draw_circle(line[0], 7.0, Color(0.9, 0.2, 0.2))
 	var font := ThemeDB.fallback_font
